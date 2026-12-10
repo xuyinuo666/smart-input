@@ -42,7 +42,9 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   private var lastLoadedSkinName: String?
 
   // Keyboard navigation & shift state for CSkin
+  private var currentCSkinKeyboardType: String = "pinyin"
   private var keyboardTypeHistory: [String] = []
+  private var isReturningToPreviousKeyboard = false
   private var shiftCase: CSkinKeyboardCase = .lowercased
   private var lastShiftTapTime: TimeInterval = 0
   private var currentPredictions: [PredictionCandidate] = []
@@ -181,6 +183,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       )
     }
 
+    currentCSkinKeyboardType = root.activeKeyboardType
     syncKeyboardContextType(forCSkinPage: root.activeKeyboardType)
     updateCSkinHeightConstraint(preferredHeight: root.preferredTotalHeight, in: hostView)
     syncRuntimeContext()
@@ -215,6 +218,20 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     }
   }
 
+  /// Removes previous keyboard subviews while keeping `pasteBannerView` intact across rebuilds.
+  public func removePreviousKeyboardSubviews(in hostView: UIView) {
+    for sub in hostView.subviews where sub !== pasteBannerView {
+      sub.removeFromSuperview()
+    }
+  }
+
+  /// Brings `pasteBannerView` back to the front after mounting a new keyboard root view.
+  public func bringPasteBannerToFront(in hostView: UIView) {
+    if let banner = pasteBannerView, banner.superview === hostView {
+      hostView.bringSubviewToFront(banner)
+    }
+  }
+
   /// Called when traits, orientation, or text proxy state changes.
   public func handleContextSync() {
     guard let skinView = skinRootView else {
@@ -225,6 +242,9 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     }
     skinView.setAppearance(currentCSkinAppearance())
     skinView.setOrientation(currentCSkinOrientation(), device: currentCSkinDevice())
+    if let hostView = controller?.view {
+      updateCSkinHeightConstraint(preferredHeight: skinView.preferredTotalHeight, in: hostView)
+    }
     syncRuntimeContext()
   }
 
@@ -421,9 +441,10 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   private func presentPasteBanner(_ payload: PasteBannerPayload) {
     guard settings.enablePasteBanner, let hostView = controller?.view else { return }
     let banner: PasteBannerView
-    if let existing = pasteBannerView {
+    if let existing = pasteBannerView, existing.superview === hostView {
       banner = existing
     } else {
+      pasteBannerView?.removeFromSuperview()
       let view = PasteBannerView(frame: .zero)
       view.translatesAutoresizingMaskIntoConstraints = false
       view.onInsertText = { [weak self] text in
@@ -664,6 +685,28 @@ public final class SmartInputKeyboardCoordinator: NSObject {
         self.syncRuntimeContext()
       }
       .store(in: &subscriptions)
+
+    // Observe async orientation, floating-mode, and trait changes from KeyboardContext
+    controller.keyboardContext.$interfaceOrientation
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in
+        self?.handleContextSync()
+      }
+      .store(in: &subscriptions)
+
+    controller.keyboardContext.$isKeyboardFloating
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in
+        self?.handleContextSync()
+      }
+      .store(in: &subscriptions)
+
+    controller.keyboardContext.$traitCollection
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in
+        self?.handleContextSync()
+      }
+      .store(in: &subscriptions)
   }
 
   private func syncCSkinCandidatesAndPreedit(suggestions: [CandidateSuggestion]) {
@@ -857,14 +900,26 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   }
 
   private func pushKeyboardHistoryAndSwitch(_ rootView: CSkinKeyboardRootView, to target: String) {
-    let current = rootView.activeKeyboardType
-    if current != target {
-      keyboardTypeHistory.append(current)
-      if keyboardTypeHistory.count > 12 {
-        keyboardTypeHistory.removeFirst()
-      }
-    }
     rootView.switchKeyboardType(target)
+  }
+
+  /// Synchronously drains `rimeContext.commitText` into `textDocumentProxy` and resets it to `""`,
+  /// preventing out-of-order late insertion from `setupCombineRIMEInput`'s async Combine/asyncAfter pipeline
+  /// when executing multi-step `.combine([...])` actions (e.g. `[space, { symbol: "1" }]`).
+  private func drainPendingRimeCommitSynchronously() {
+    guard let ctrl = controller else { return }
+    let rime = ctrl.rimeContext
+    var committed = rime.commitText
+    guard !committed.isEmpty else { return }
+    rime.resetCommitText()
+
+    if ctrl.keyboardContext.keyboardType.isChineseNineGrid {
+      committed = committed.replaceT9pinyin
+    }
+    if ctrl.keyboardContext.enableEmbeddedInputMode {
+      ctrl.textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
+    }
+    ctrl.textDocumentProxy.insertText(committed)
   }
 
   private func switchToRimeSchema(_ schema: RimeSchema) {
@@ -1043,6 +1098,13 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
     _ rootView: CSkinKeyboardRootView,
     didSwitchKeyboardType keyboardType: String
   ) {
+    if !isReturningToPreviousKeyboard && keyboardType != currentCSkinKeyboardType {
+      keyboardTypeHistory.append(currentCSkinKeyboardType)
+      if keyboardTypeHistory.count > 12 {
+        keyboardTypeHistory.removeFirst()
+      }
+    }
+    currentCSkinKeyboardType = keyboardType
     if keyboardType != "alphabetic" {
       shiftCase = .lowercased
     }
@@ -1056,6 +1118,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
 
   public func skinKeyboardDidRequestReturnPrimaryKeyboard(_ rootView: CSkinKeyboardRootView) {
     keyboardTypeHistory.removeAll()
+    currentCSkinKeyboardType = rootView.activeKeyboardType
     shiftCase = .lowercased
     syncKeyboardContextType(forCSkinPage: rootView.activeKeyboardType)
     syncRuntimeContext()
@@ -1063,8 +1126,11 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
 
   public func skinKeyboardDidRequestReturnLastKeyboard(_ rootView: CSkinKeyboardRootView) {
     let target = keyboardTypeHistory.popLast() ?? "pinyin"
+    isReturningToPreviousKeyboard = true
     rootView.switchKeyboardType(target)
-    syncKeyboardContextType(forCSkinPage: target)
+    isReturningToPreviousKeyboard = false
+    currentCSkinKeyboardType = rootView.activeKeyboardType
+    syncKeyboardContextType(forCSkinPage: rootView.activeKeyboardType)
     syncRuntimeContext()
   }
 
@@ -1128,6 +1194,9 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
           break
         }
         executeCSkinAction(step, on: rootView, sourceKey: sourceKey)
+        // Drain any commit text produced by this step synchronously before executing subsequent steps
+        // (prevents out-of-order insertion like "1." instead of ".1" on [space, { symbol: "1" }]).
+        drainPendingRimeCommitSynchronously()
       }
 
     case .backspace:

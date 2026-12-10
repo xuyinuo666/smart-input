@@ -49,10 +49,12 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
     }
     if settings.enableSentenceGrammarPrediction != lastGrammarEnabled {
       lastGrammarEnabled = settings.enableSentenceGrammarPrediction
+      let rimeDir = FileManager.sandboxUserDataDirectory
+      let effectiveGrammarEnabled = settings.enableSentenceGrammarPrediction && octagramManager.isInstalled(in: rimeDir)
       try? octagramManager.applyPatchToSchemas(
-        in: FileManager.sandboxUserDataDirectory,
+        in: rimeDir,
         schemaIDs: ["t9", "wanxiang", "wanxiang_t9", "wanxiang_t9i"],
-        enabled: settings.enableSentenceGrammarPrediction
+        enabled: effectiveGrammarEnabled
       )
       try? FileManager.syncSandboxUserDataDirectoryToAppGroup(override: true)
     }
@@ -183,8 +185,11 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
             try patchTemplate.write(to: dstURL, atomically: true, encoding: .utf8)
           }
         }
-        // Merge managed Octagram grammar block cleanly under the single `patch:` root
-        try? octagramManager.applyPatch(to: dstURL, enabled: grammarEnabled, schemaID: schemaID)
+        // Only enable `grammar/language` if the optional 366 MB `.gram` file is actually installed
+        // (when absent, `enabled: false` still preserves `translator/enable_completion: true` & `enable_sentence: true`
+        // while keeping `grammar/language: ""` so RIME deploy produces zero missing-model errors).
+        let effectiveGrammarEnabled = grammarEnabled && octagramManager.isInstalled(in: rimeDir)
+        try? octagramManager.applyPatch(to: dstURL, enabled: effectiveGrammarEnabled, schemaID: schemaID)
       }
 
       // 3. Apply recommended Hamster settings for iOS 26 T9
@@ -226,7 +231,12 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
     var lines = existing.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
     if lines.last == "" { lines.removeLast() }
 
-    if let existingPatchIdx = lines.firstIndex(where: { $0.hasPrefix("patch:") }) {
+    if let existingPatchIdx = lines.firstIndex(where: { Self.parseRootPatchLine($0) != nil }),
+       let parsed = Self.parseRootPatchLine(lines[existingPatchIdx])
+    {
+      if parsed.isEmptyInlineMap {
+        lines[existingPatchIdx] = parsed.trailingComment.isEmpty ? "patch:" : "patch: \(parsed.trailingComment)"
+      }
       var insertIdx = lines.count
       if existingPatchIdx + 1 < lines.count {
         for i in (existingPatchIdx + 1) ..< lines.count {
@@ -245,5 +255,36 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
     lines.append("patch:")
     lines.append(contentsOf: bodyLines)
     return lines.joined(separator: "\n") + "\n"
+  }
+
+  private struct RootPatchLine {
+    let isEmptyInlineMap: Bool
+    let trailingComment: String
+  }
+
+  /// Matches only column-0 `patch:` (optionally followed by `{}` and/or a `#` comment).
+  private static func parseRootPatchLine(_ line: String) -> RootPatchLine? {
+    guard line.hasPrefix("patch:") else { return nil }
+    let rest = String(line.dropFirst("patch:".count))
+
+    let valuePart: String
+    let commentPart: String
+    if let hashIdx = rest.firstIndex(of: "#") {
+      valuePart = String(rest[..<hashIdx]).trimmingCharacters(in: .whitespaces)
+      commentPart = String(rest[hashIdx...]).trimmingCharacters(in: .whitespaces)
+    } else {
+      valuePart = rest.trimmingCharacters(in: .whitespaces)
+      commentPart = ""
+    }
+
+    if valuePart.isEmpty {
+      return RootPatchLine(isEmptyInlineMap: false, trailingComment: commentPart)
+    }
+    let compactValue = valuePart.replacingOccurrences(of: " ", with: "")
+      .replacingOccurrences(of: "\t", with: "")
+    if compactValue == "{}" {
+      return RootPatchLine(isEmptyInlineMap: true, trailingComment: commentPart)
+    }
+    return nil
   }
 }

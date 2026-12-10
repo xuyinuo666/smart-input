@@ -108,7 +108,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
       return
     }
 
-    view.subviews.forEach { $0.removeFromSuperview() }
+    smartInputCoordinator.removePreviousKeyboardSubviews(in: view)
 
     let keyboardRootView = KeyboardRootView(
       keyboardLayoutProvider: keyboardLayoutProvider,
@@ -131,6 +131,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     ])
 
     smartInputCoordinator.applyOriginalKeyboardHeightOffsetIfNeeded(in: view)
+    smartInputCoordinator.bringPasteBannerToFront(in: view)
   }
 
   deinit {
@@ -930,6 +931,8 @@ private extension KeyboardInputViewController {
 
         // 写入 userInputKey
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.001) {
+          // Guard against stale async emissions superseded by a synchronous multi-step `combine` action
+          guard self.rimeContext.userInputKey == inputText else { return }
           let rawPreedit: String
           if self.keyboardContext.keyboardType.isChineseNineGrid {
             rawPreedit = self.rimeContext.t9UserInputKey

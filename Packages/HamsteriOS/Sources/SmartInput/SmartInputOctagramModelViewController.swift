@@ -288,13 +288,13 @@ public final class SmartInputOctagramModelViewController: UITableViewController 
   }
 
   private func applyPatchAndRedeploy() {
-    let enabled = settingsStore.load().enableSentenceGrammarPrediction
     let rimeDir = FileManager.sandboxUserDataDirectory
+    let effectiveEnabled = settingsStore.load().enableSentenceGrammarPrediction && manager.isInstalled(in: rimeDir)
     do {
       try manager.applyPatchToSchemas(
         in: rimeDir,
         schemaIDs: ["t9", "wanxiang", "wanxiang_t9", "wanxiang_t9i"],
-        enabled: enabled
+        enabled: effectiveEnabled
       )
       Task {
         await rimeViewModel.rimeDeploy()
