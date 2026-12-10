@@ -1,0 +1,129 @@
+name: iOS Build & Test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift-package-tests:
+    name: Pure-Swift Package Tests
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Environment Info
+        run: |
+          swift --version
+
+      - name: Run swift test on pure-Swift local packages
+        run: |
+          set -euo pipefail
+          FOUND=0
+          for manifest in Packages/*/Package.swift; do
+            [ -f "$manifest" ] || continue
+            pkg_dir=$(dirname "$manifest")
+            # Existing Hamster packages target iOS/UIKit only; any newly added pure-Swift
+            # local package supporting macOS (declares .macOS(...) or has no .iOS(...) limit)
+            # is automatically tested here via `swift test`.
+            if grep -q '\.macOS(' "$manifest" || ! grep -q '\.iOS(' "$manifest"; then
+              echo "=== Running swift test in $pkg_dir ==="
+              (cd "$pkg_dir" && swift test)
+              FOUND=1
+            fi
+          done
+          if [ "$FOUND" -eq 0 ]; then
+            echo "No macOS-testable pure-Swift local packages found yet; skipping."
+          fi
+
+  ios-build:
+    name: Build iOS App & Unsigned IPA
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Environment Info
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          xcode-select -p
+          xcodebuild -version
+          swift --version
+
+      - name: Cache SwiftPM SourcePackages
+        uses: actions/cache@v4
+        with:
+          path: build/SourcePackages
+          key: ${{ runner.os }}-spm-${{ hashFiles('Hamster.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Packages/**/Package.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+
+      - name: Build Input Schemas (SharedSupport & wanxiang-mini)
+        run: |
+          set -euo pipefail
+          make schema
+          ls -lh Resources/SharedSupport/
+          test -f Resources/SharedSupport/SharedSupport.zip
+          test -f Resources/SharedSupport/wanxiang-mini.zip
+
+      - name: Build Hamster iOS App & HamsterKeyboard Extension
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          xcodebuild build \
+            -project Hamster.xcodeproj \
+            -scheme Hamster \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package Clean Unsigned IPA (ESign / 全能签 ready)
+        run: |
+          set -euo pipefail
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Hamster.app"
+          test -d "$APP_PATH"
+          test -d "$APP_PATH/PlugIns/HamsterKeyboard.appex"
+
+          rm -rf build/ipa build/SmartInput-unsigned.ipa
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/Hamster.app
+
+          # Strip any stale code signatures or provisioning profiles from the app,
+          # keyboard extension, and embedded frameworks/bundles for clean on-device resigning.
+          find build/ipa/Payload/Hamster.app -depth \
+            \( -name "_CodeSignature" -o -name "embedded.mobileprovision" -o -name "SC_Info" \) \
+            -exec rm -rf {} +
+
+          # Verify clean structure
+          test -z "$(find build/ipa/Payload/Hamster.app \( -name '_CodeSignature' -o -name 'embedded.mobileprovision' \))"
+          echo "=== Inspecting built binaries, plists & bundled resources ==="
+          file build/ipa/Payload/Hamster.app/Hamster
+          file build/ipa/Payload/Hamster.app/PlugIns/HamsterKeyboard.appex/HamsterKeyboard
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" build/ipa/Payload/Hamster.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" build/ipa/Payload/Hamster.app/PlugIns/HamsterKeyboard.appex/Info.plist
+          find build/ipa/Payload/Hamster.app -maxdepth 3 \( -name "*.zip" -o -name "*.appex" \) -print
+
+          (cd build/ipa && zip -qry ../SmartInput-unsigned.ipa Payload)
+          ls -lh build/SmartInput-unsigned.ipa
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartInput-unsigned.ipa
+          path: build/SmartInput-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
