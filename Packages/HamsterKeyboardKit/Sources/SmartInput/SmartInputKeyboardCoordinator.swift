@@ -521,7 +521,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     presentOverlayPanel(panel)
   }
 
-  public func presentQuickMenu(mode: SmartInputQuickMenuView.Mode) {
+  func presentQuickMenu(mode: SmartInputQuickMenuView.Mode) {
     guard let ctrl = controller else { return }
     let availableSchemas = ctrl.rimeContext.selectSchemas.isEmpty
       ? ctrl.rimeContext.schemas
@@ -935,7 +935,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
     didTriggerRepeatAction action: CSkinAction,
     sourceKey: String?
   ) {
-    controller?.keyboardFeedbackHandler.triggerFeedback(for: .repeat, on: .backspace)
+    controller?.keyboardFeedbackHandler.triggerFeedback(for: .repeatPress, on: .backspace)
     executeCSkinAction(action, on: rootView, sourceKey: sourceKey)
     syncRuntimeContext()
   }

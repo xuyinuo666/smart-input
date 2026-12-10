@@ -101,12 +101,15 @@ final class SmartInputPredictionStripView: UIView {
     for (index, item) in predictions.enumerated() {
       let btn = UIButton(type: .system)
       btn.tag = index
-      btn.setTitle(item.text, for: .normal)
-      btn.setTitleColor(textColor, for: .normal)
-      btn.titleLabel?.font = .systemFont(ofSize: 16, weight: .regular)
-      btn.backgroundColor = chipBackgroundColor
-      btn.layer.cornerRadius = 8
-      btn.contentEdgeInsets = UIEdgeInsets(top: 4, left: 10, bottom: 4, right: 10)
+      var cfg = UIButton.Configuration.filled()
+      cfg.baseBackgroundColor = chipBackgroundColor
+      cfg.baseForegroundColor = textColor
+      cfg.cornerStyle = .medium
+      cfg.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10)
+      var attr = AttributedString(item.text)
+      attr.font = .systemFont(ofSize: 16, weight: .regular)
+      cfg.attributedTitle = attr
+      btn.configuration = cfg
       btn.addTarget(self, action: #selector(handleChipTap(_:)), for: .touchUpInside)
       stackView.addArrangedSubview(btn)
     }
