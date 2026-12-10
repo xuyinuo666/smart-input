@@ -7,6 +7,7 @@
 
 import CommonCrypto
 import Foundation
+import HamsterPanelsCore
 import os
 import ZIPFoundation
 
@@ -405,13 +406,43 @@ public extension FileManager {
 // MARK: 应用内文件路径及操作
 
 public extension FileManager {
-  // AppGroup共享目录
+  // AppGroup共享目录（动态解析，兼容全能签重签名并在无 AppGroup 时安全降级）
   // 注意：AppGroup已变为Keyboard复制方案使用的中转站
   // App内部使用位置在 Document 和 iCloud 下
   static var shareURL: URL {
-    FileManager.default.containerURL(
-      forSecurityApplicationGroupIdentifier: HamsterConstants.appGroupName)!
-      .appendingPathComponent("InputSchema")
+    let url = AppGroupResolver.shared.resolveContainer().containerURL
+      .appendingPathComponent("InputSchema", isDirectory: true)
+    try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url
+  }
+
+  /// 查找打包在主 App `SmartInput/` 目录中的共享资源（避免在 `.appex` 中重复打包大体积数据库/皮肤）。
+  /// 在键盘扩展进程中会自动回溯宿主 `Hamster.app/SmartInput/`，并支持 App Group 覆盖。
+  static func smartInputBundledResourceURL(subpath: String) -> URL? {
+    let fm = FileManager.default
+    var candidateRoots: [URL] = []
+
+    // 1. 当前 Bundle（主 App 直接命中 Hamster.app/SmartInput）
+    candidateRoots.append(Bundle.main.bundleURL.appendingPathComponent("SmartInput", isDirectory: true))
+
+    // 2. 键盘扩展进程：回溯宿主 .app（PlugIns/HamsterKeyboard.appex -> ../../SmartInput）
+    if Bundle.main.bundleURL.pathExtension.lowercased() == "appex" {
+      let hostAppURL = Bundle.main.bundleURL
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+      candidateRoots.append(hostAppURL.appendingPathComponent("SmartInput", isDirectory: true))
+    }
+
+    // 3. App Group 共享目录回退
+    candidateRoots.append(AppGroupResolver.shared.smartInputDirectoryURL())
+
+    for root in candidateRoots {
+      let candidate = root.appendingPathComponent(subpath)
+      if fm.fileExists(atPath: candidate.path) {
+        return candidate
+      }
+    }
+    return nil
   }
 
   static var sandboxDirectory: URL {

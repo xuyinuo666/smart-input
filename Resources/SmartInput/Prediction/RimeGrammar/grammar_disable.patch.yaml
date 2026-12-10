@@ -1,0 +1,8 @@
+# Disable librime-octagram mmap without deleting wanxiang-lts-zh-hans.gram from disk
+patch:
+  # BEGIN SMARTINPUT_GRAMMAR_MANAGED
+  grammar/language: ""
+  translator/enable_completion: true
+  translator/enable_sentence: true
+  translator/contextual_suggestions: false
+  # END SMARTINPUT_GRAMMAR_MANAGED

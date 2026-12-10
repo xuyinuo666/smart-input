@@ -1,0 +1,1354 @@
+import Combine
+import Foundation
+import HamsterKit
+import HamsterPanelsCore
+import HamsterPanelsUI
+import HamsterPredictionCore
+import HamsterSkinEngineCore
+import HamsterSkinEngineUI
+import OSLog
+import RimeKit
+import UIKit
+
+/// Additive coordinator owned by `KeyboardInputViewController` that wires all SmartInput
+/// enhancements (Items 1–7) while keeping upstream Hamster behavior 100% untouched when
+/// `SmartInputSettings.enableCSkinEngine == false`.
+@MainActor
+public final class SmartInputKeyboardCoordinator: NSObject {
+  public private(set) weak var controller: KeyboardInputViewController?
+  public private(set) var settings: SmartInputSettings
+
+  private let settingsStore: SmartInputSettingsStore
+  private lazy var skinManager = CSkinManager(storageDirectoryURL: AppGroupResolver.shared.skinsDirectoryURL())
+  private lazy var clipboardStore: ClipboardHistoryStore? = try? ClipboardHistoryStore.makeShared(
+    maxHistory: settings.clipboardMaxHistory
+  )
+  private lazy var phraseStore: CommonPhraseStore? = try? CommonPhraseStore.makeShared()
+  private lazy var clipboardMonitor = ClipboardMonitor(
+    store: clipboardStore,
+    settingsStore: settingsStore
+  )
+  private var nextWordPredictor: NextWordPredictor?
+  private var didAttemptPredictorLoad = false
+
+  // MARK: - Views & Layout State
+
+  private var skinRootView: CSkinKeyboardRootView?
+  private var activeSkinPackage: CSkinPackage?
+  private var pasteBannerView: PasteBannerView?
+  private var activeOverlayView: UIView?
+  private var cskinHeightConstraint: NSLayoutConstraint?
+  private var originalHeightConstraint: NSLayoutConstraint?
+  private var lastLoadedSkinName: String?
+
+  // Keyboard navigation & shift state for CSkin
+  private var keyboardTypeHistory: [String] = []
+  private var shiftCase: CSkinKeyboardCase = .lowercased
+  private var lastShiftTapTime: TimeInterval = 0
+  private var currentPredictions: [PredictionCandidate] = []
+  private var isShowingPredictions: Bool = false
+
+  private var subscriptions = Set<AnyCancellable>()
+  private let settingsObserverBox = SmartInputNotificationTokenBox()
+
+  /// Callback invoked when post-commit predictions update in original Hamster mode (`enableCSkinEngine == false`).
+  var onOriginalModePredictionsChanged: (([PredictionCandidate]) -> Void)?
+
+  public var isCSkinActive: Bool {
+    settings.enableCSkinEngine && skinRootView != nil
+  }
+
+  public init(
+    controller: KeyboardInputViewController,
+    settingsStore: SmartInputSettingsStore = .shared
+  ) {
+    self.controller = controller
+    self.settingsStore = settingsStore
+    self.settings = settingsStore.load()
+    super.init()
+
+    clipboardMonitor.onNewPayload = { [weak self] payload in
+      self?.presentPasteBanner(payload)
+    }
+
+    let token = NotificationCenter.default.addObserver(
+      forName: .smartInputSettingsDidChange,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        self?.reloadSettings()
+      }
+    }
+    settingsObserverBox.setToken(token)
+
+    bindControllerPublishers()
+  }
+
+  deinit {
+    settingsObserverBox.invalidate()
+  }
+
+  // MARK: - Lifecycle Hooks
+
+  public func reloadSettings() {
+    let previous = settings
+    settings = settingsStore.load()
+    if let skinView = skinRootView {
+      applySettingsToSkinView(skinView)
+      if previous.selectedSkinName != settings.selectedSkinName {
+        _ = loadConfiguredSkinIntoView(skinView)
+      }
+    }
+    if !settings.enableNextWordPrediction {
+      clearPredictions()
+    }
+  }
+
+  /// Called from `KeyboardInputViewController.viewWillAppear(_:)`.
+  public func handleViewWillAppear() {
+    reloadSettings()
+    if settings.enableClipboardMonitor {
+      _ = clipboardMonitor.checkClipboardOnAppear()
+    }
+    syncRuntimeContext()
+  }
+
+  /// Attempts to mount `CSkinKeyboardRootView` if `enableCSkinEngine == true` and a valid skin loads.
+  /// Returns `true` if CSkin mounted (caller should skip mounting legacy `KeyboardRootView`),
+  /// or `false` to preserve 100% original Hamster keyboard rendering.
+  public func setupKeyboardIfCSkinEnabled(in hostView: UIView) -> Bool {
+    reloadSettings()
+    dismissActiveOverlay()
+
+    guard settings.enableCSkinEngine else {
+      teardownCSkinView()
+      return false
+    }
+
+    ensureBundledSkinInstalledIfNeeded()
+    guard let pkg = loadConfiguredSkinPackage() else {
+      Logger.statistics.warning("SmartInput: failed to load CSkin '\(self.settings.selectedSkinName)', falling back to Hamster keyboard.")
+      teardownCSkinView()
+      return false
+    }
+
+    activeSkinPackage = pkg
+    lastLoadedSkinName = settings.selectedSkinName
+
+    // Remove any previous keyboard subviews cleanly before mounting CSkin
+    for sub in hostView.subviews where sub !== pasteBannerView {
+      sub.removeFromSuperview()
+    }
+    teardownOriginalHeightConstraint()
+
+    if settings.enableLiquidGlassTransparentBackground {
+      hostView.isOpaque = false
+      hostView.backgroundColor = .clear
+    }
+
+    let root = CSkinKeyboardRootView(frame: .zero)
+    root.translatesAutoresizingMaskIntoConstraints = false
+    root.delegate = self
+    applySettingsToSkinView(root)
+    hostView.addSubview(root)
+
+    NSLayoutConstraint.activate([
+      root.topAnchor.constraint(equalTo: hostView.topAnchor),
+      root.bottomAnchor.constraint(equalTo: hostView.bottomAnchor),
+      root.leadingAnchor.constraint(equalTo: hostView.leadingAnchor),
+      root.trailingAnchor.constraint(equalTo: hostView.trailingAnchor),
+    ])
+
+    skinRootView = root
+    keyboardTypeHistory = []
+
+    let initialPage = resolveInitialCSkinKeyboardType()
+    let loaded = root.load(
+      skin: pkg,
+      keyboardType: initialPage,
+      appearance: currentCSkinAppearance(),
+      device: currentCSkinDevice(),
+      orientation: currentCSkinOrientation()
+    )
+    if !loaded {
+      _ = root.load(
+        skin: pkg,
+        keyboardType: "pinyin",
+        appearance: currentCSkinAppearance(),
+        device: currentCSkinDevice(),
+        orientation: currentCSkinOrientation()
+      )
+    }
+
+    syncKeyboardContextType(forCSkinPage: root.activeKeyboardType)
+    updateCSkinHeightConstraint(preferredHeight: root.preferredTotalHeight, in: hostView)
+    syncRuntimeContext()
+
+    if let banner = pasteBannerView {
+      hostView.bringSubviewToFront(banner)
+    }
+    return true
+  }
+
+  /// Applies optional height offset to the original Hamster `KeyboardRootView` when CSkin is OFF.
+  public func applyOriginalKeyboardHeightOffsetIfNeeded(in hostView: UIView) {
+    guard !isCSkinActive else { return }
+    let offset = currentOrientationHeightOffset()
+    guard abs(offset) > 0.5 else {
+      teardownOriginalHeightConstraint()
+      return
+    }
+    guard let controller = controller else { return }
+    let config = KeyboardLayoutConfiguration.standard(for: controller.keyboardContext)
+    let toolbarH = controller.keyboardContext.enableToolbar ? controller.keyboardContext.heightOfToolbar : 0
+    let baseTotal = config.rowHeight * 4 + toolbarH
+    let targetHeight = max(180, min(460, baseTotal + CGFloat(offset)))
+
+    if let existing = originalHeightConstraint {
+      existing.constant = targetHeight
+    } else {
+      let c = hostView.heightAnchor.constraint(equalToConstant: targetHeight)
+      c.priority = UILayoutPriority(999)
+      c.isActive = true
+      originalHeightConstraint = c
+    }
+  }
+
+  /// Called when traits, orientation, or text proxy state changes.
+  public func handleContextSync() {
+    guard let skinView = skinRootView else {
+      if let hostView = controller?.view {
+        applyOriginalKeyboardHeightOffsetIfNeeded(in: hostView)
+      }
+      return
+    }
+    skinView.setAppearance(currentCSkinAppearance())
+    skinView.setOrientation(currentCSkinOrientation(), device: currentCSkinDevice())
+    syncRuntimeContext()
+  }
+
+  /// Called from `KeyboardInputViewController.textDidChange(_:)`.
+  public func handleTextDidChange() {
+    syncRuntimeContext()
+    if let proxy = controller?.textDocumentProxy, !proxy.hasText {
+      clearPredictions()
+    }
+  }
+
+  /// Item 7: Purges caches and transient views on `didReceiveMemoryWarning()`.
+  public func handleMemoryWarning() {
+    skinRootView?.purgeMemoryCaches()
+    skinManager.clearMemoryCaches()
+    activeSkinPackage?.clearCaches()
+    EmojiCatalog.shared.trimMemoryCache()
+    KaomojiCatalog.shared.trimMemoryCache()
+    nextWordPredictor?.close()
+    nextWordPredictor = nil
+    didAttemptPredictorLoad = false
+    if activeOverlayView?.isHidden == true {
+      dismissActiveOverlay()
+    }
+  }
+
+  // MARK: - Item 5: Inline Preedit & Candidate Bar Helpers
+
+  public func makeInlinePreeditProcessor() -> InlinePreeditProcessor {
+    InlinePreeditProcessor(
+      preeditDisplayMode: settings.inlinePreeditShowFirstCandidate ? .firstCandidate : .rawPreedit,
+      hideFirstCandidateInBar: settings.hideFirstCandidateInBar,
+      keepSingleCandidateVisible: true
+    )
+  }
+
+  /// Resolves the string to display in `setMarkedText` when embedded inline mode is active.
+  public func resolveInlinePreeditText(
+    rawPreedit: String,
+    candidates: [CandidateSuggestion]
+  ) -> String {
+    guard settings.inlinePreeditShowFirstCandidate else {
+      return rawPreedit
+    }
+    let processor = makeInlinePreeditProcessor()
+    let state = processor.process(rawPreedit: rawPreedit, candidates: candidates) { $0.text }
+    return state.inlinePreeditText
+  }
+
+  /// Computes displayed candidates and tap-index mapping for original Hamster `CandidateWordsCollectionView`.
+  public func processCandidatesForOriginalBar(
+    _ candidates: [CandidateSuggestion]
+  ) -> ProcessedPreeditState<CandidateSuggestion> {
+    let processor = makeInlinePreeditProcessor()
+    return processor.process(
+      rawPreedit: controller?.rimeContext.userInputKey ?? "",
+      candidates: candidates
+    ) { $0.text }
+  }
+
+  // MARK: - Item 3: Offline Post-Commit Next-Word Prediction
+
+  /// Called immediately after RIME commits text into `textDocumentProxy` (when RIME is idle).
+  public func handlePostCommitPrediction(
+    committedText: String,
+    previousContextBeforeCommit: String?
+  ) {
+    guard settings.enableNextWordPrediction else {
+      clearPredictions()
+      return
+    }
+    guard !isSensitiveTextField() else {
+      clearPredictions()
+      return
+    }
+    guard let controller = controller, controller.rimeContext.userInputKey.isEmpty else {
+      return
+    }
+    guard let predictor = loadPredictorIfNeeded() else { return }
+
+    // Record user habit asynchronously (zero main-thread latency)
+    if let prev = previousContextBeforeCommit, !prev.isEmpty {
+      predictor.recordCommitAsync(
+        previousContext: prev,
+        committedWord: committedText,
+        isSensitiveField: false
+      )
+    }
+
+    // Build post-commit context string (don't wait for async proxy flush)
+    let baseBefore = previousContextBeforeCommit ?? (controller.textDocumentProxy.documentContextBeforeInput ?? "")
+    let fullContext = baseBefore.hasSuffix(committedText) ? baseBefore : (baseBefore + committedText)
+    refreshPredictions(forContext: fullContext)
+  }
+
+  /// Clears active post-commit prediction chips (must be called when starting new composition).
+  public func clearPredictions() {
+    guard isShowingPredictions || !currentPredictions.isEmpty else { return }
+    currentPredictions = []
+    isShowingPredictions = false
+    if let skinView = skinRootView, controller?.rimeContext.userInputKey.isEmpty == true {
+      skinView.updateCandidates([], t9PinyinSyllables: [], preeditText: "", isComposing: false)
+    }
+    onOriginalModePredictionsChanged?([])
+  }
+
+  /// Handles tapping a post-commit prediction chip (used by both CSkin and original Hamster bar).
+  public func handleSelectPrediction(_ candidate: PredictionCandidate) {
+    guard let controller = controller else { return }
+    let before = controller.textDocumentProxy.documentContextBeforeInput ?? ""
+    controller.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
+
+    if let predictor = loadPredictorIfNeeded(), !isSensitiveTextField() {
+      predictor.recordCommitAsync(
+        previousContext: before,
+        committedWord: candidate.text,
+        isSensitiveField: false
+      )
+    }
+
+    controller.textDocumentProxy.insertText(candidate.text)
+    syncRuntimeContext()
+
+    // Immediately chain next prediction after the tapped phrase
+    refreshPredictions(forContext: before + candidate.text)
+  }
+
+  private func refreshPredictions(forContext contextText: String) {
+    guard settings.enableNextWordPrediction, !isSensitiveTextField() else {
+      clearPredictions()
+      return
+    }
+    guard let predictor = loadPredictorIfNeeded() else { return }
+    let hits = predictor.predict(afterContext: contextText, limit: settings.predictionMaxCandidates)
+    currentPredictions = hits
+    isShowingPredictions = !hits.isEmpty
+
+    if let skinView = skinRootView {
+      let items = hits.enumerated().map { idx, pred in
+        CSkinCandidateItem(
+          index: idx,
+          text: pred.text,
+          comment: nil,
+          label: nil,
+          isPreferred: idx == 0,
+          isPrediction: true
+        )
+      }
+      // Per Schema v2 spec: post-commit predictions MUST keep `isComposing = false` (`preediting = false`).
+      skinView.updateCandidates(items, t9PinyinSyllables: [], preeditText: "", isComposing: false)
+    } else {
+      onOriginalModePredictionsChanged?(hits)
+    }
+  }
+
+  private func loadPredictorIfNeeded() -> NextWordPredictor? {
+    if let existing = nextWordPredictor {
+      return existing
+    }
+    guard !didAttemptPredictorLoad else { return nil }
+    didAttemptPredictorLoad = true
+
+    guard let bundledURL = FileManager.smartInputBundledResourceURL(subpath: "Prediction/predict.sqlite") else {
+      Logger.statistics.warning("SmartInput: bundled predict.sqlite not found.")
+      return nil
+    }
+    let userDBURL = AppGroupResolver.shared.databaseURL(filename: "user_predict.sqlite")
+    do {
+      let predictor = try NextWordPredictor(bundledDatabaseURL: bundledURL, userDatabaseURL: userDBURL)
+      nextWordPredictor = predictor
+      return predictor
+    } catch {
+      Logger.statistics.error("SmartInput: failed to open NextWordPredictor: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
+  private func isSensitiveTextField() -> Bool {
+    guard let proxy = controller?.textDocumentProxy else { return false }
+    if proxy.isSecureTextEntry == true { return true }
+    if let contentType = proxy.textContentType {
+      switch contentType {
+      case .password, .newPassword, .oneTimeCode, .creditCardNumber:
+        return true
+      default:
+        break
+      }
+    }
+    return false
+  }
+
+  // MARK: - Item 2 & 6: Floating Paste Banner & Embedded Panels
+
+  private func presentPasteBanner(_ payload: PasteBannerPayload) {
+    guard settings.enablePasteBanner, let hostView = controller?.view else { return }
+    let banner: PasteBannerView
+    if let existing = pasteBannerView {
+      banner = existing
+    } else {
+      let view = PasteBannerView(frame: .zero)
+      view.translatesAutoresizingMaskIntoConstraints = false
+      view.onInsertText = { [weak self] text in
+        guard let self = self, let ctrl = self.controller else { return }
+        self.clearPredictions()
+        ctrl.textDocumentProxy.insertText(text)
+        self.syncRuntimeContext()
+      }
+      hostView.addSubview(view)
+      NSLayoutConstraint.activate([
+        view.topAnchor.constraint(equalTo: hostView.topAnchor, constant: 2),
+        view.leadingAnchor.constraint(equalTo: hostView.leadingAnchor, constant: 6),
+        view.trailingAnchor.constraint(equalTo: hostView.trailingAnchor, constant: -6),
+        view.heightAnchor.constraint(equalToConstant: 38),
+      ])
+      pasteBannerView = view
+      banner = view
+    }
+    hostView.bringSubviewToFront(banner)
+    banner.show(payload: payload, autoHideAfter: 8.0)
+  }
+
+  private func currentPanelTheme() -> PanelTheme {
+    PanelTheme(isTransparentBackground: isCSkinActive && settings.enableLiquidGlassTransparentBackground)
+  }
+
+  public func presentEmojiPanel() {
+    let panel = EmojiPanelView(catalog: .shared, theme: currentPanelTheme())
+    panel.onInsertEmoji = { [weak self] emoji in
+      guard let self = self, let ctrl = self.controller else { return }
+      self.clearPredictions()
+      ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
+      ctrl.textDocumentProxy.insertText(emoji)
+      self.syncRuntimeContext()
+    }
+    panel.onBackspace = { [weak self] in
+      self?.controller?.deleteBackward()
+      self?.syncRuntimeContext()
+    }
+    panel.onDismiss = { [weak self] in
+      self?.dismissActiveOverlay()
+    }
+    presentOverlayPanel(panel)
+  }
+
+  public func presentKaomojiPanel() {
+    let panel = KaomojiPanelView(catalog: .shared, theme: currentPanelTheme())
+    panel.onInsertKaomoji = { [weak self] kaomoji in
+      guard let self = self, let ctrl = self.controller else { return }
+      self.clearPredictions()
+      ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
+      ctrl.textDocumentProxy.insertText(kaomoji)
+      self.syncRuntimeContext()
+    }
+    panel.onBackspace = { [weak self] in
+      self?.controller?.deleteBackward()
+      self?.syncRuntimeContext()
+    }
+    panel.onDismiss = { [weak self] in
+      self?.dismissActiveOverlay()
+    }
+    presentOverlayPanel(panel)
+  }
+
+  public func presentClipboardHistoryPanel() {
+    let panel = ClipboardHistoryPanelView(store: clipboardStore, theme: currentPanelTheme())
+    panel.onInsertText = { [weak self] text in
+      guard let self = self, let ctrl = self.controller else { return }
+      self.clearPredictions()
+      ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
+      ctrl.textDocumentProxy.insertText(text)
+      self.syncRuntimeContext()
+    }
+    panel.onDismiss = { [weak self] in
+      self?.dismissActiveOverlay()
+    }
+    presentOverlayPanel(panel)
+  }
+
+  public func presentCommonPhrasesPanel() {
+    let panel = CommonPhrasesPanelView(store: phraseStore, theme: currentPanelTheme())
+    panel.onInsertText = { [weak self] text in
+      guard let self = self, let ctrl = self.controller else { return }
+      self.clearPredictions()
+      ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
+      ctrl.textDocumentProxy.insertText(text)
+      self.syncRuntimeContext()
+    }
+    panel.onOpenManager = { [weak self] in
+      self?.controller?.openUrl(URL(string: "\(HamsterConstants.appURL)/smartInput"))
+    }
+    panel.onDismiss = { [weak self] in
+      self?.dismissActiveOverlay()
+    }
+    presentOverlayPanel(panel)
+  }
+
+  public func presentQuickMenu(mode: SmartInputQuickMenuView.Mode) {
+    guard let ctrl = controller else { return }
+    let availableSchemas = ctrl.rimeContext.selectSchemas.isEmpty
+      ? ctrl.rimeContext.schemas
+      : ctrl.rimeContext.selectSchemas
+    let menu = SmartInputQuickMenuView(
+      mode: mode,
+      theme: currentPanelTheme(),
+      toolbarItems: settings.enhancedToolbarItems,
+      schemas: availableSchemas,
+      currentSchemaId: ctrl.rimeContext.currentSchema?.schemaId,
+      isPredictionEnabled: settings.enableNextWordPrediction,
+      currentHeightOffset: currentOrientationHeightOffset()
+    )
+    menu.onSelectToolbarAction = { [weak self] action in
+      self?.handleEnhancedToolbarAction(action)
+    }
+    menu.onSelectSchema = { [weak self] schema in
+      self?.switchToRimeSchema(schema)
+      self?.dismissActiveOverlay()
+    }
+    menu.onAdjustHeightDelta = { [weak self, weak menu] delta in
+      guard let self = self else { return }
+      let isLandscape = self.currentCSkinOrientation() == .landscape
+      self.settings = self.settingsStore.update { s in
+        if isLandscape {
+          s.keyboardHeightLandscapeOffset += delta
+        } else {
+          s.keyboardHeightPortraitOffset += delta
+        }
+      }
+      if let skinView = self.skinRootView {
+        self.applySettingsToSkinView(skinView)
+      } else if let host = self.controller?.view {
+        self.applyOriginalKeyboardHeightOffsetIfNeeded(in: host)
+      }
+      menu?.updateHeightOffset(self.currentOrientationHeightOffset())
+    }
+    menu.onResetHeight = { [weak self, weak menu] in
+      guard let self = self else { return }
+      self.settings = self.settingsStore.update { s in
+        s.keyboardHeightPortraitOffset = 0
+        s.keyboardHeightLandscapeOffset = 0
+      }
+      if let skinView = self.skinRootView {
+        self.applySettingsToSkinView(skinView)
+      } else if let host = self.controller?.view {
+        self.applyOriginalKeyboardHeightOffsetIfNeeded(in: host)
+      }
+      menu?.updateHeightOffset(0)
+    }
+    menu.onDismiss = { [weak self] in
+      self?.dismissActiveOverlay()
+    }
+    presentOverlayPanel(menu)
+  }
+
+  public func handleEnhancedToolbarAction(_ action: EnhancedToolbarAction) {
+    switch action {
+    case .clipboard:
+      presentClipboardHistoryPanel()
+    case .phrases:
+      presentCommonPhrasesPanel()
+    case .emoji:
+      presentEmojiPanel()
+    case .kaomoji:
+      if let skinView = skinRootView,
+         activeSkinPackage?.config.resolveFileName(
+           keyboardType: "kaomoji",
+           device: currentCSkinDevice(),
+           orientation: currentCSkinOrientation()
+         ) != nil
+      {
+        dismissActiveOverlay()
+        pushKeyboardHistoryAndSwitch(skinView, to: "kaomoji")
+      } else {
+        presentKaomojiPanel()
+      }
+    case .predictionToggle:
+      settings = settingsStore.update { $0.enableNextWordPrediction.toggle() }
+      if !settings.enableNextWordPrediction {
+        clearPredictions()
+      }
+      dismissActiveOverlay()
+    case .skinSwitch:
+      dismissActiveOverlay()
+      settings = settingsStore.update { $0.enableCSkinEngine.toggle() }
+      controller?.viewWillSetupKeyboard()
+    case .keyboardHeight:
+      presentQuickMenu(mode: .heightAdjuster)
+    case .dismiss:
+      dismissActiveOverlay()
+      controller?.dismissKeyboard()
+    }
+  }
+
+  private func presentOverlayPanel(_ panel: UIView) {
+    dismissActiveOverlay()
+    guard let hostView = controller?.view else { return }
+    panel.translatesAutoresizingMaskIntoConstraints = false
+    hostView.addSubview(panel)
+    NSLayoutConstraint.activate([
+      panel.topAnchor.constraint(equalTo: hostView.topAnchor),
+      panel.bottomAnchor.constraint(equalTo: hostView.bottomAnchor),
+      panel.leadingAnchor.constraint(equalTo: hostView.leadingAnchor),
+      panel.trailingAnchor.constraint(equalTo: hostView.trailingAnchor),
+    ])
+    activeOverlayView = panel
+    if let banner = pasteBannerView {
+      hostView.bringSubviewToFront(banner)
+    }
+  }
+
+  public func dismissActiveOverlay() {
+    activeOverlayView?.removeFromSuperview()
+    activeOverlayView = nil
+  }
+
+  // MARK: - Combine Observation for CSkin Live Candidates & Preedit
+
+  private func bindControllerPublishers() {
+    guard let controller = controller else { return }
+
+    controller.rimeContext.$suggestions
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] suggestions in
+        self?.syncCSkinCandidatesAndPreedit(suggestions: suggestions)
+      }
+      .store(in: &subscriptions)
+
+    controller.rimeContext.userInputKeyPublished
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] inputKey in
+        guard let self = self else { return }
+        if !inputKey.isEmpty {
+          self.isShowingPredictions = false
+          self.currentPredictions = []
+          self.onOriginalModePredictionsChanged?([])
+        }
+        self.syncCSkinCandidatesAndPreedit(suggestions: self.controller?.rimeContext.suggestions ?? [])
+        self.syncRuntimeContext()
+      }
+      .store(in: &subscriptions)
+  }
+
+  private func syncCSkinCandidatesAndPreedit(suggestions: [CandidateSuggestion]) {
+    guard let skinView = skinRootView, let controller = controller else { return }
+    let rime = controller.rimeContext
+    let isComposing = !rime.userInputKey.isEmpty
+
+    if !isComposing {
+      // Preserve post-commit predictions if currently displayed
+      if !isShowingPredictions {
+        skinView.updateCandidates([], t9PinyinSyllables: [], preeditText: "", isComposing: false)
+      }
+      return
+    }
+
+    let rawPreedit: String
+    if controller.keyboardContext.keyboardType.isChineseNineGrid {
+      rawPreedit = rime.t9UserInputKey
+    } else {
+      rawPreedit = rime.userInputKey
+    }
+    let displayPreedit = resolveInlinePreeditText(rawPreedit: rawPreedit, candidates: suggestions)
+    let syllables = controller.keyboardContext.keyboardType.isChineseNineGrid ? rime.getPinyinCandidates() : []
+
+    let items = suggestions.map { sug in
+      CSkinCandidateItem(
+        index: sug.index,
+        text: sug.text,
+        comment: sug.subtitle,
+        label: sug.label,
+        isPreferred: sug.isAutocomplete,
+        isPrediction: false
+      )
+    }
+    skinView.updateCandidates(
+      items,
+      t9PinyinSyllables: syllables,
+      preeditText: displayPreedit,
+      isComposing: true
+    )
+  }
+
+  // MARK: - CSkin Helpers
+
+  private func ensureBundledSkinInstalledIfNeeded() {
+    guard let bundledArchive = FileManager.smartInputBundledResourceURL(subpath: "Skins/iOS26-T9.cskin") else {
+      return
+    }
+    if (try? skinManager.loadSkin(named: "iOS26-T9")) == nil {
+      _ = try? skinManager.installBundledSkinIfNeeded(archiveURL: bundledArchive, overwrite: false)
+    }
+  }
+
+  private func loadConfiguredSkinPackage() -> CSkinPackage? {
+    if let pkg = try? skinManager.loadSkin(named: settings.selectedSkinName) {
+      return pkg
+    }
+    if settings.selectedSkinName != "iOS26-T9",
+       let fallback = try? skinManager.loadSkin(named: "iOS26-T9")
+    {
+      return fallback
+    }
+    return nil
+  }
+
+  private func loadConfiguredSkinIntoView(_ root: CSkinKeyboardRootView) -> Bool {
+    ensureBundledSkinInstalledIfNeeded()
+    guard let pkg = loadConfiguredSkinPackage() else { return false }
+    activeSkinPackage = pkg
+    lastLoadedSkinName = settings.selectedSkinName
+    return root.load(
+      skin: pkg,
+      keyboardType: root.activeKeyboardType,
+      appearance: currentCSkinAppearance(),
+      device: currentCSkinDevice(),
+      orientation: currentCSkinOrientation()
+    )
+  }
+
+  private func applySettingsToSkinView(_ root: CSkinKeyboardRootView) {
+    root.heightConfig = KeyboardHeightConfig(
+      portraitOffset: settings.keyboardHeightPortraitOffset,
+      landscapeOffset: settings.keyboardHeightLandscapeOffset
+    )
+    root.inlineInputMode = controller?.keyboardContext.enableEmbeddedInputMode ?? true
+    root.hideFirstCandidate = settings.hideFirstCandidateInBar
+    root.showCandidateComments = controller?.keyboardContext.hamsterConfiguration?.toolbar?.displayCommentOfCandidateWord ?? false
+  }
+
+  private func teardownCSkinView() {
+    skinRootView?.removeFromSuperview()
+    skinRootView = nil
+    cskinHeightConstraint?.isActive = false
+    cskinHeightConstraint = nil
+  }
+
+  private func teardownOriginalHeightConstraint() {
+    originalHeightConstraint?.isActive = false
+    originalHeightConstraint = nil
+  }
+
+  private func updateCSkinHeightConstraint(preferredHeight: CGFloat, in hostView: UIView) {
+    let clamped = max(180, min(520, preferredHeight))
+    if let existing = cskinHeightConstraint {
+      if abs(existing.constant - clamped) > 0.5 {
+        existing.constant = clamped
+      }
+    } else {
+      let c = hostView.heightAnchor.constraint(equalToConstant: clamped)
+      c.priority = UILayoutPriority(999)
+      c.isActive = true
+      cskinHeightConstraint = c
+    }
+  }
+
+  private func currentCSkinAppearance() -> CSkinAppearance {
+    let style = controller?.traitCollection.userInterfaceStyle ?? .light
+    return style == .dark ? .dark : .light
+  }
+
+  private func currentCSkinDevice() -> CSkinDeviceIdiom {
+    UIDevice.current.userInterfaceIdiom == .pad ? .pad : .phone
+  }
+
+  private func currentCSkinOrientation() -> CSkinOrientation {
+    guard let ctx = controller?.keyboardContext else { return .portrait }
+    if ctx.isKeyboardFloating { return .floating }
+    return ctx.interfaceOrientation.isLandscape ? .landscape : .portrait
+  }
+
+  private func currentOrientationHeightOffset() -> Double {
+    currentCSkinOrientation() == .landscape
+      ? settings.keyboardHeightLandscapeOffset
+      : settings.keyboardHeightPortraitOffset
+  }
+
+  private func resolveInitialCSkinKeyboardType() -> String {
+    if let kbType = controller?.textDocumentProxy.keyboardType, kbType.isNumberType {
+      return "numeric"
+    }
+    return "pinyin"
+  }
+
+  private func syncKeyboardContextType(forCSkinPage page: String) {
+    guard let ctrl = controller else { return }
+    switch page {
+    case "pinyin":
+      let schemaId = ctrl.rimeContext.currentSchema?.schemaId.lowercased() ?? ""
+      if schemaId.contains("t9") || activeSkinPackage?.metadata.folderName.contains("九键") == true || settings.selectedSkinName.lowercased().contains("t9") {
+        ctrl.keyboardContext.setKeyboardType(.chineseNineGrid)
+      } else {
+        ctrl.keyboardContext.setKeyboardType(.chinese(.lowercased))
+      }
+    case "alphabetic":
+      let casing: KeyboardCase = shiftCase == .capsLocked ? .capsLocked : (shiftCase == .uppercased ? .uppercased : .lowercased)
+      ctrl.keyboardContext.setKeyboardType(.alphabetic(casing))
+    case "numeric", "abcNumeric":
+      ctrl.keyboardContext.setKeyboardType(.numericNineGrid)
+    case "symbolic", "abcSymbolic", "cnSymbolic":
+      ctrl.keyboardContext.setKeyboardType(.classifySymbolic)
+    default:
+      break
+    }
+  }
+
+  private func syncRuntimeContext() {
+    guard let skinView = skinRootView, let ctrl = controller else { return }
+    let rime = ctrl.rimeContext
+    let proxy = ctrl.textDocumentProxy
+    let isPreediting = !rime.userInputKey.isEmpty
+    let schema = rime.currentSchema
+    let rimeOptions: [String: Bool] = [
+      "ascii_mode": rime.asciiMode,
+    ]
+    let firstCand = rime.suggestions.first
+    let ctx = CSkinRuntimeContext(
+      isPreediting: isPreediting,
+      keyboardCase: shiftCase,
+      isSplit: false,
+      hasText: proxy.hasText,
+      enablesReturnKeyAutomatically: proxy.enablesReturnKeyAutomatically ?? false,
+      returnKeyTypeRawValue: (proxy.returnKeyType ?? .default).rawValue,
+      rimeSchemaId: schema?.schemaId ?? "",
+      rimeSchemaName: schema?.schemaName ?? "拼音",
+      rimeOptions: rimeOptions,
+      rimePreedit: rime.userInputKey,
+      rimeFirstCandidate: firstCand?.text ?? "",
+      rimeFirstCandidateComment: firstCand?.subtitle ?? ""
+    )
+    skinView.updateRuntimeContext(ctx)
+  }
+
+  private func pushKeyboardHistoryAndSwitch(_ rootView: CSkinKeyboardRootView, to target: String) {
+    let current = rootView.activeKeyboardType
+    if current != target {
+      keyboardTypeHistory.append(current)
+      if keyboardTypeHistory.count > 12 {
+        keyboardTypeHistory.removeFirst()
+      }
+    }
+    rootView.switchKeyboardType(target)
+  }
+
+  private func switchToRimeSchema(_ schema: RimeSchema) {
+    guard let ctrl = controller else { return }
+    let ok = Rime.shared.setSchema(schema.schemaId)
+    if ok {
+      ctrl.rimeContext.setCurrentSchema(schema)
+      ctrl.rimeContext.reset()
+      syncKeyboardContextType(forCSkinPage: skinRootView?.activeKeyboardType ?? "pinyin")
+      syncRuntimeContext()
+    }
+  }
+
+  /// Synchronously flushes any pending RIME composition into `textDocumentProxy`
+  /// (critical before executing `.symbol` or subsequent actions inside `.combine([...])`).
+  private func flushPendingRimeCompositionSynchronously() {
+    guard let ctrl = controller else { return }
+    let rime = ctrl.rimeContext
+    guard !rime.userInputKey.isEmpty else { return }
+
+    if ctrl.keyboardContext.enableEmbeddedInputMode {
+      ctrl.textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
+    }
+
+    var textToCommit = ""
+    if let first = rime.suggestions.first {
+      textToCommit = first.text
+    } else if let preview = rime.rimeContext?.commitTextPreview, !preview.isEmpty {
+      textToCommit = preview
+    } else {
+      textToCommit = rime.userInputKey
+    }
+
+    if ctrl.keyboardContext.keyboardType.isChineseNineGrid {
+      textToCommit = textToCommit.replaceT9pinyin
+    }
+
+    rime.resetCommitText()
+    rime.reset()
+
+    if !textToCommit.isEmpty {
+      ctrl.textDocumentProxy.insertText(textToCommit)
+    }
+  }
+}
+
+// MARK: - CSkinKeyboardDelegate
+
+extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
+  public func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didPressKeyWithAction action: CSkinAction?
+  ) {
+    controller?.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
+  }
+
+  public func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didTriggerAction action: CSkinAction,
+    sourceKey: String?
+  ) {
+    executeCSkinAction(action, on: rootView, sourceKey: sourceKey)
+    syncRuntimeContext()
+  }
+
+  public func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didTriggerRepeatAction action: CSkinAction,
+    sourceKey: String?
+  ) {
+    controller?.keyboardFeedbackHandler.triggerFeedback(for: .repeat, on: .backspace)
+    executeCSkinAction(action, on: rootView, sourceKey: sourceKey)
+    syncRuntimeContext()
+  }
+
+  public func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didSelectCandidate item: CSkinCandidateItem
+  ) {
+    guard let ctrl = controller else { return }
+    if item.isPrediction {
+      let pred = PredictionCandidate(text: item.text, source: .corpus, score: 0)
+      handleSelectPrediction(pred)
+      return
+    }
+    ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
+    ctrl.rimeContext.selectCandidate(index: item.index)
+    syncRuntimeContext()
+  }
+
+  public func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didInvokeCandidateContextAction action: CSkinAction,
+    candidate: CSkinCandidateItem
+  ) {
+    switch action {
+    case .shortcut(.copy):
+      UIPasteboard.general.string = candidate.text
+    case .sendKeys(let keys):
+      // `iOS26-T9` sends `Shift+Delete` to forget a candidate; `t9.schema.yaml` binds `Control+Delete`
+      // (and our bundled `t9.custom.yaml` also binds `Shift+Delete`), so try `keys` then fallback to `Control+Delete`.
+      guard let ctrl = controller else { return }
+      let prevCount = ctrl.rimeContext.suggestions.count
+      ctrl.sendKeys(keys)
+      if keys.lowercased() == "shift+delete" && ctrl.rimeContext.suggestions.count == prevCount {
+        ctrl.sendKeys("Control+Delete")
+      }
+      syncRuntimeContext()
+    default:
+      executeCSkinAction(action, on: rootView, sourceKey: nil)
+      syncRuntimeContext()
+    }
+  }
+
+  public func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didSelectT9PinyinSyllable syllable: String
+  ) {
+    guard let ctrl = controller else { return }
+    ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .symbol(.init(char: syllable)))
+
+    let rime = ctrl.rimeContext
+    // Numeric candidate inserts directly
+    if Int(syllable) != nil {
+      ctrl.textDocumentProxy.insertText(syllable)
+      rime.reset()
+      syncRuntimeContext()
+      return
+    }
+
+    // Exact same syllable replacement logic as `ChineseNineGridKeyboard.swift`
+    var startPos = 0
+    var inputKeys = rime.getInputKeys()
+    let inputKeysCount = inputKeys.utf8.count
+    if let symbolT9Pinyin = pinyinToT9Mapping[syllable] {
+      while !inputKeys.isEmpty {
+        if inputKeys.hasPrefix(symbolT9Pinyin) {
+          break
+        }
+        startPos += inputKeys.first?.utf8.count ?? 0
+        inputKeys = String(inputKeys.dropFirst())
+      }
+    }
+    if inputKeys.isEmpty, startPos == inputKeysCount, let selected = rime.selectCandidatePinyin {
+      startPos = selected.1
+    }
+    _ = rime.tryHandleReplaceInputTexts(syllable, startPos: startPos, count: syllable.utf8.count)
+    syncRuntimeContext()
+  }
+
+  public func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didSelectSymbol item: CSkinDataSourceItem
+  ) {
+    guard let ctrl = controller else { return }
+    ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
+    switch item {
+    case .text(_, let value, _):
+      flushPendingRimeCompositionSynchronously()
+      clearPredictions()
+      ctrl.textDocumentProxy.insertText(value)
+    case .action(_, let action, _):
+      executeCSkinAction(action, on: rootView, sourceKey: nil)
+    }
+    syncRuntimeContext()
+  }
+
+  public func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didDragSpaceByCharacterOffset offset: Int
+  ) {
+    controller?.adjustTextPosition(byCharacterOffset: offset)
+  }
+
+  public func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didSwitchKeyboardType keyboardType: String
+  ) {
+    if keyboardType != "alphabetic" {
+      shiftCase = .lowercased
+    }
+    syncKeyboardContextType(forCSkinPage: keyboardType)
+    syncRuntimeContext()
+  }
+
+  public func skinKeyboardDidRequestBuiltInEmojiPanel(_ rootView: CSkinKeyboardRootView) {
+    presentEmojiPanel()
+  }
+
+  public func skinKeyboardDidRequestReturnPrimaryKeyboard(_ rootView: CSkinKeyboardRootView) {
+    keyboardTypeHistory.removeAll()
+    shiftCase = .lowercased
+    syncKeyboardContextType(forCSkinPage: rootView.activeKeyboardType)
+    syncRuntimeContext()
+  }
+
+  public func skinKeyboardDidRequestReturnLastKeyboard(_ rootView: CSkinKeyboardRootView) {
+    let target = keyboardTypeHistory.popLast() ?? "pinyin"
+    rootView.switchKeyboardType(target)
+    syncKeyboardContextType(forCSkinPage: target)
+    syncRuntimeContext()
+  }
+
+  public func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didRequestShortcut command: CSkinShortcutCommand
+  ) {
+    executeCSkinShortcut(command, on: rootView)
+    syncRuntimeContext()
+  }
+
+  public func skinKeyboardDidDismissPredictions(_ rootView: CSkinKeyboardRootView) {
+    clearPredictions()
+  }
+
+  public func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didChangePreferredHeight height: CGFloat
+  ) {
+    guard let hostView = controller?.view else { return }
+    updateCSkinHeightConstraint(preferredHeight: height, in: hostView)
+  }
+
+  // MARK: - Private Action Executor
+
+  private func executeCSkinAction(
+    _ action: CSkinAction,
+    on rootView: CSkinKeyboardRootView,
+    sourceKey: String?
+  ) {
+    guard let ctrl = controller else { return }
+
+    switch action {
+    case .character(let ch):
+      clearPredictions()
+      if rootView.activeKeyboardType == "alphabetic" || ctrl.rimeContext.asciiMode {
+        let out = shiftCase.isUppercasedOrCapsLocked ? ch.uppercased() : ch
+        ctrl.textDocumentProxy.insertText(out)
+        if shiftCase == .uppercased {
+          shiftCase = .lowercased
+        }
+      } else {
+        ctrl.insertText(ch)
+      }
+
+    case .symbol(let sym):
+      flushPendingRimeCompositionSynchronously()
+      clearPredictions()
+      let prev = ctrl.textDocumentProxy.documentContextBeforeInput
+      ctrl.textDocumentProxy.insertText(sym)
+      if NextWordPredictor.isAllCJK(sym) {
+        handlePostCommitPrediction(committedText: sym, previousContextBeforeCommit: prev)
+      }
+
+    case .combine(let steps):
+      for step in steps {
+        switch step {
+        case .symbol, .phrase, .snippet, .enter, .tab, .keyboardType, .returnPrimaryKeyboard, .returnLastKeyboard:
+          flushPendingRimeCompositionSynchronously()
+        default:
+          break
+        }
+        executeCSkinAction(step, on: rootView, sourceKey: sourceKey)
+      }
+
+    case .backspace:
+      if ctrl.rimeContext.userInputKey.isEmpty {
+        clearPredictions()
+      }
+      ctrl.deleteBackward()
+
+    case .deleteForward:
+      ctrl.adjustTextPosition(byCharacterOffset: 1)
+      ctrl.textDocumentProxy.deleteBackward()
+
+    case .space:
+      if !ctrl.rimeContext.userInputKey.isEmpty {
+        ctrl.rimeContext.selectCandidate(index: 0)
+      } else {
+        clearPredictions()
+        ctrl.textDocumentProxy.insertText(" ")
+      }
+
+    case .enter:
+      if !ctrl.rimeContext.userInputKey.isEmpty {
+        let raw = ctrl.rimeContext.userInputKey
+        if ctrl.keyboardContext.enableEmbeddedInputMode {
+          ctrl.textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
+        }
+        ctrl.rimeContext.reset()
+        ctrl.textDocumentProxy.insertText(raw)
+      } else {
+        clearPredictions()
+        ctrl.textDocumentProxy.insertText("\n")
+      }
+
+    case .shift:
+      let now = CFAbsoluteTimeGetCurrent()
+      switch shiftCase {
+      case .lowercased:
+        shiftCase = .uppercased
+      case .uppercased:
+        shiftCase = (now - lastShiftTapTime < 0.35) ? .capsLocked : .lowercased
+      case .capsLocked:
+        shiftCase = .lowercased
+      }
+      lastShiftTapTime = now
+      syncKeyboardContextType(forCSkinPage: rootView.activeKeyboardType)
+
+    case .tab:
+      flushPendingRimeCompositionSynchronously()
+      clearPredictions()
+      ctrl.textDocumentProxy.insertText("\t")
+
+    case .nextKeyboard:
+      ctrl.advanceToNextInputMode()
+
+    case .dismissKeyboard:
+      dismissActiveOverlay()
+      ctrl.dismissKeyboard()
+
+    case .moveCursorBackward:
+      ctrl.adjustTextPosition(byCharacterOffset: -1)
+
+    case .moveCursorForward:
+      ctrl.adjustTextPosition(byCharacterOffset: 1)
+
+    case .keyboardType(let targetType):
+      pushKeyboardHistoryAndSwitch(rootView, to: targetType)
+
+    case .returnPrimaryKeyboard:
+      if rootView.activeKeyboardType != "pinyin" {
+        rootView.switchKeyboardType("pinyin")
+      }
+      skinKeyboardDidRequestReturnPrimaryKeyboard(rootView)
+
+    case .returnLastKeyboard:
+      skinKeyboardDidRequestReturnLastKeyboard(rootView)
+
+    case .shortcut(let cmd):
+      executeCSkinShortcut(cmd, on: rootView)
+
+    case .sendKeys(let keys):
+      ctrl.sendKeys(keys)
+
+    case .sendKeyEvent(let keys):
+      ctrl.sendKeys(keys)
+
+    case .rimeOption(let option):
+      let current = Rime.shared.simplifiedChineseMode(key: option)
+      Rime.shared.setSimplifiedChineseMode(key: option, value: !current)
+
+    case .switchRimeSchema(let schemaId):
+      if let target = ctrl.rimeContext.schemas.first(where: { $0.schemaId == schemaId }) {
+        switchToRimeSchema(target)
+      } else {
+        _ = Rime.shared.setSchema(schemaId)
+        ctrl.rimeContext.reset()
+      }
+
+    case .openURL(let urlString):
+      ctrl.openUrl(URL(string: urlString))
+
+    case .settings:
+      ctrl.openUrl(URL(string: "\(HamsterConstants.appURL)/smartInput"))
+
+    case .systemSettings:
+      ctrl.openUrl(URL(string: HamsterConstants.addKeyboardPath))
+
+    case .phrase(let text), .snippet(let text):
+      flushPendingRimeCompositionSynchronously()
+      clearPredictions()
+      ctrl.textDocumentProxy.insertText(text)
+
+    case .escape:
+      ctrl.rimeContext.reset()
+      clearPredictions()
+
+    case .none, .command, .control, .dictation, .function, .option,
+         .symbolicKeyboardLockStateToggle, .emojiKeyboardLockStateToggle,
+         .setSkinState, .toggleSkinState, .unknownShortcut, .floatKeyboardType,
+         .adjacentKeyCorrection, .delay, .runScript, .runScriptSilently,
+         .openScript, .ai, .userNotification, .switchInputMethod:
+      break
+    }
+  }
+
+  private func executeCSkinShortcut(
+    _ command: CSkinShortcutCommand,
+    on rootView: CSkinKeyboardRootView
+  ) {
+    guard let ctrl = controller else { return }
+    switch command {
+    case .simplifiedTraditionalSwitch:
+      ctrl.switchTraditionalSimplifiedChinese()
+    case .chineseEnglishSwitch:
+      ctrl.switchEnglishChinese()
+    case .rimeSwitcher:
+      ctrl.rimeSwitcher()
+    case .selectSecondary:
+      ctrl.selectSecondaryCandidate()
+    case .selectTertiary:
+      ctrl.selectTertiaryCandidate()
+    case .switchSchema:
+      presentQuickMenu(mode: .schemaSwitcher)
+    case .beginOfLine:
+      ctrl.moveBeginOfSentence()
+    case .endOfLine:
+      ctrl.moveEndOfSentence()
+    case .newLine, .enter:
+      flushPendingRimeCompositionSynchronously()
+      clearPredictions()
+      ctrl.textDocumentProxy.insertText("\n")
+    case .clearPreedit:
+      ctrl.rimeContext.reset()
+      clearPredictions()
+    case .cut:
+      ctrl.cutCommand()
+    case .copy:
+      ctrl.copyCommand()
+    case .paste:
+      clearPredictions()
+      ctrl.pasteCommand()
+    case .deleteText, .deleteTextBeforeCursor:
+      if let before = ctrl.textDocumentProxy.documentContextBeforeInput, !before.isEmpty {
+        ctrl.deleteBackward(times: before.count)
+      }
+    case .deleteTextAfterCursor:
+      if let after = ctrl.textDocumentProxy.documentContextAfterInput, !after.isEmpty {
+        ctrl.adjustTextPosition(byCharacterOffset: after.count)
+        ctrl.deleteBackward(times: after.count)
+      }
+    case .undo:
+      ctrl.undoManager?.undo()
+    case .redo:
+      ctrl.undoManager?.redo()
+    case .showPhraseView, .showPhraseSearchView:
+      presentCommonPhrasesPanel()
+    case .showPasteboardView, .showPasteboardSearchView:
+      presentClipboardHistoryPanel()
+    case .showEmojiSearchView:
+      presentEmojiPanel()
+    case .candidateFilterPanelToggle, .candidatesBarStateToggle:
+      rootView.toggleCandidateFilterPanel()
+    case .rimeNextPage:
+      ctrl.rimeContext.nextPage()
+    case .toggleInlineMode, .toggleEmbeddedInputMode:
+      rootView.inlineInputMode.toggle()
+    case .keyboardMenu:
+      presentQuickMenu(mode: .menu)
+    case .clearSystemPasteboard:
+      UIPasteboard.general.string = ""
+    case .readSystemPasteboard:
+      _ = clipboardMonitor.checkClipboardOnAppear()
+    case .rimeDeploy:
+      ctrl.openUrl(URL(string: "\(HamsterConstants.appURL)/rime"))
+    case .rimeSync:
+      ctrl.openUrl(URL(string: "\(HamsterConstants.appURL)/rime"))
+    case .oneHandLeft, .oneHandRight, .selectText, .subCollectionPageUp,
+         .subCollectionPageDown, .verticalCandidatesPageUp, .verticalCandidatesPageDown,
+         .showAIChatView, .toggleScriptView, .toggleCommandView, .toggleSymbolBar,
+         .rimePreviousPage, .keyboardPerformance, .toggleSplitState:
+      break
+    }
+  }
+}
+
+private final class SmartInputNotificationTokenBox: @unchecked Sendable {
+  private let lock = NSLock()
+  private var token: NSObjectProtocol?
+
+  func setToken(_ token: NSObjectProtocol) {
+    lock.lock()
+    self.token = token
+    lock.unlock()
+  }
+
+  func invalidate() {
+    lock.lock()
+    let current = token
+    token = nil
+    lock.unlock()
+    if let current {
+      NotificationCenter.default.removeObserver(current)
+    }
+  }
+}

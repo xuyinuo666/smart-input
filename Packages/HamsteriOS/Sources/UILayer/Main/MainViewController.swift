@@ -6,11 +6,13 @@
 //
 
 import Combine
+import HamsterPanelsUI
 import HamsterUIKit
 import UIKit
 
 protocol SubViewControllerFactory {
   func makeSettingsViewController() -> SettingsViewController
+  func makeSmartInputSettingsViewController() -> SmartInputSettingsViewController
   func makeInputSchemaViewController() -> InputSchemaViewController
   func makeFinderViewController() -> FinderViewController
   func makeKeyboardSettingsViewController() -> KeyboardSettingsViewController
@@ -36,6 +38,9 @@ open class MainViewController: UISplitViewController {
 
   private lazy var keyboardSettingsViewController: KeyboardSettingsViewController
     = subViewControllerFactory.makeKeyboardSettingsViewController()
+
+  private lazy var smartInputSettingsViewController: SmartInputSettingsViewController
+    = subViewControllerFactory.makeSmartInputSettingsViewController()
 
   private lazy var keyboardColorViewController: KeyboardColorViewController
     = subViewControllerFactory.makeKeyboardColorViewController()
@@ -147,6 +152,8 @@ extension MainViewController {
       presentUploadInputSchemaViewController()
     case .keyboardSettings:
       presentKeyboardSettingsViewController()
+    case .smartInput:
+      presentSmartInputSettingsViewController()
     case .colorSchema:
       presentKeyboardColorViewController()
     case .feedback:
@@ -184,6 +191,10 @@ extension MainViewController {
 
   func presentKeyboardSettingsViewController() {
     presentViewController(keyboardSettingsViewController)
+  }
+
+  func presentSmartInputSettingsViewController() {
+    presentViewController(smartInputSettingsViewController)
   }
 
   func presentKeyboardColorViewController() {

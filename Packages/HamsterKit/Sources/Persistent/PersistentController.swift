@@ -6,6 +6,7 @@
 //
 
 import CoreData
+import HamsterPanelsCore
 
 struct PersistentController {
   static let shared = PersistentController()
@@ -14,8 +15,7 @@ struct PersistentController {
   init() {
     let name = "HamsterApp"
 
-    let storeURL = FileManager.default.containerURL(
-      forSecurityApplicationGroupIdentifier: HamsterConstants.appGroupName)!
+    let storeURL = AppGroupResolver.shared.resolveContainer().containerURL
       .appendingPathComponent("\(name).sqlite")
 
     let storeDescription = NSPersistentStoreDescription(url: storeURL)

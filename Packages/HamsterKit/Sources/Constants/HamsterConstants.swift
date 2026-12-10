@@ -6,17 +6,31 @@
 //
 
 import Foundation
+import HamsterPanelsCore
 
 /// Hamster 应用常量
 public enum HamsterConstants {
-  /// AppGroup ID
-  public static let appGroupName = "group.dev.fuxiao.app.Hamster"
+  /// 原始上游 AppGroup ID（回退用）
+  public static let legacyAppGroupName = "group.dev.fuxiao.app.Hamster"
+
+  /// 动态解析的 AppGroup ID（兼容 App Store 与全能签 / ESign 重签名）
+  public static var appGroupName: String {
+    AppGroupResolver.shared.resolveContainer().groupIdentifier ?? legacyAppGroupName
+  }
 
   /// iCloud ID
   public static let iCloudID = "iCloud.dev.fuxiao.app.hamsterapp"
 
-  /// keyboard Bundle ID
-  public static let keyboardBundleID = "dev.fuxiao.app.Hamster.HamsterKeyboard"
+  /// keyboard Bundle ID（动态兼容重签名 Bundle ID）
+  public static var keyboardBundleID: String {
+    if let mainID = AppGroupResolver.deriveMainBundleIdentifier(
+      from: Bundle.main.bundleIdentifier,
+      bundleURL: Bundle.main.bundleURL
+    ) {
+      return "\(mainID).HamsterKeyboard"
+    }
+    return "dev.fuxiao.app.Hamster.HamsterKeyboard"
+  }
 
   /// 跳转至系统添加键盘URL
   public static let addKeyboardPath = "app-settings:root=General&path=Keyboard/KEYBOARDS"

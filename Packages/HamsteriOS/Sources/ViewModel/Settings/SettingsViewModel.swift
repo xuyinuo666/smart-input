@@ -8,6 +8,7 @@
 import Combine
 import HamsterKeyboardKit
 import HamsterKit
+import HamsterPanelsCore
 import OSLog
 import ProgressHUD
 import UIKit
@@ -130,6 +131,18 @@ public class SettingsViewModel: ObservableObject {
         ),
       ]),
       SettingSectionModel(title: "键盘相关", items: [
+        .init(
+          icon: UIImage(systemName: "sparkles")!,
+          text: "SmartInput 增强功能",
+          accessoryType: .disclosureIndicator,
+          navigationLinkLabel: {
+            let s = SmartInputSettingsStore.shared.load()
+            return s.enableCSkinEngine ? s.selectedSkinName : "可选启用"
+          },
+          navigationAction: { [unowned self] in
+            self.mainViewModel.subViewSubject.send(.smartInput)
+          }
+        ),
         .init(
           icon: UIImage(systemName: "keyboard")!,
           text: "键盘设置",

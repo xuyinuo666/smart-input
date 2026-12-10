@@ -23,6 +23,9 @@ let package = Package(
     .package(path: "../RimeKit"),
     .package(path: "../HamsterKeyboardKit"),
     .package(path: "../HamsterFileServer"),
+    .package(path: "../HamsterSkinEngine"),
+    .package(path: "../HamsterPanels"),
+    .package(path: "../HamsterPrediction"),
   ],
   targets: [
     .target(
@@ -42,6 +45,11 @@ let package = Package(
         "HamsterKeyboardKit",
         .product(name: "RimeKit", package: "RimeKit"),
         "HamsterFileServer",
+        .product(name: "HamsterSkinEngineCore", package: "HamsterSkinEngine"),
+        .product(name: "HamsterSkinEngineUI", package: "HamsterSkinEngine"),
+        .product(name: "HamsterPanelsCore", package: "HamsterPanels"),
+        .product(name: "HamsterPanelsUI", package: "HamsterPanels"),
+        .product(name: "HamsterPredictionCore", package: "HamsterPrediction"),
       ],
       path: "Sources",
       resources: [.process("Resources")]

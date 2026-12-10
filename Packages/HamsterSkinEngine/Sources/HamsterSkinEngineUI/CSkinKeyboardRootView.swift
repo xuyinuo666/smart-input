@@ -1,0 +1,777 @@
+#if canImport(UIKit)
+import Foundation
+import HamsterSkinEngineCore
+import UIKit
+
+/// Full UIKit Schema v2 `.cskin` keyboard renderer.
+///
+/// Key guarantees:
+/// - Root view is strictly `.clear` & `isOpaque = false` so iOS 26 alpha=`01` (`#D0D3DB01`/`#1B1B1D01`)
+///   lets the native rounded Liquid Glass keyboard platter shine through cleanly.
+/// - Dynamic 3-region + overlay layout (`preedit`, `toolbar` ↔ `horizontalCandidates`, `keyboard`,
+///   `candidateFilterPanel`, `hintOverlay`) respecting `KeyboardHeightConfig` and inline mode.
+/// - In-place 4-layer Schema v2 state re-evaluation (`updateRuntimeContext`) without view rebuilds.
+public final class CSkinKeyboardRootView: UIView {
+  // MARK: - Public Configuration & State
+
+  public weak var delegate: CSkinKeyboardDelegate?
+
+  public private(set) var skinPackage: CSkinPackage?
+  public private(set) var activeLayout: CSkinKeyboardLayout?
+  public private(set) var activeKeyboardType: String = "pinyin"
+  public private(set) var appearance: CSkinAppearance = .light
+  public private(set) var deviceIdiom: CSkinDeviceIdiom = .phone
+  public private(set) var orientation: CSkinOrientation = .portrait
+  public private(set) var runtimeContext = CSkinRuntimeContext()
+  public private(set) var preferredTotalHeight: CGFloat = 304
+
+  public var heightConfig: KeyboardHeightConfig = .default {
+    didSet {
+      if oldValue != heightConfig {
+        setNeedsLayout()
+        notifyPreferredHeightIfChanged()
+      }
+    }
+  }
+
+  public var inlineInputMode: Bool = true {
+    didSet {
+      if oldValue != inlineInputMode {
+        setNeedsLayout()
+        notifyPreferredHeightIfChanged()
+      }
+    }
+  }
+
+  public var hideFirstCandidate: Bool = false {
+    didSet {
+      candidateBarViews.forEach { $0.hideFirstCandidate = hideFirstCandidate }
+    }
+  }
+
+  public var showCandidateComments: Bool = false {
+    didSet {
+      candidateBarViews.forEach { $0.showComments = showCandidateComments }
+    }
+  }
+
+  public var preeditDisplayText: String = "" {
+    didSet {
+      preeditView.text = preeditDisplayText
+      candidateBarViews.forEach { $0.preeditDisplayText = preeditDisplayText }
+    }
+  }
+
+  public var isCandidateFilterPanelVisible: Bool {
+    !filterPanelView.isHidden
+  }
+
+  // MARK: - Region Containers & Overlays
+
+  private let assetCache = CSkinAssetCache()
+
+  private let preeditContainer = UIView(frame: .zero)
+  private let toolbarContainer = UIView(frame: .zero)
+  private let horizontalCandidatesContainer = UIView(frame: .zero)
+  private let keyboardContainer = UIView(frame: .zero)
+
+  private let preeditView = CSkinPreeditView(frame: .zero)
+  private let filterPanelView = CSkinCandidateFilterPanelView(frame: .zero)
+  private let hintOverlayView: CSkinHintOverlayView
+
+  // Active subviews tracked for layout & live updates
+  private var regionBgViews: [UIView] = []
+  private var buttonViewsByRegion: [ObjectIdentifier: [CSkinButtonView]] = [:]
+  private var allButtonViews: [CSkinButtonView] = []
+  private var placedCellsByRegion: [ObjectIdentifier: [(name: String, view: UIView)]] = [:]
+
+  private var candidateBarViews: [CSkinCandidateBarView] = []
+  private var t9PinyinStripViews: [CSkinT9PinyinStripView] = []
+  private var subClassifiedGridViews: [CSkinSubClassifiedGridView] = []
+
+  // Live candidate & prediction state
+  private var currentCandidates: [CSkinCandidateItem] = []
+  private var currentT9PinyinSyllables: [String] = []
+  private var isShowingCandidatesOverlay = false
+  private var lastNotifiedHeight: CGFloat = 0
+
+  // MARK: - Initialization
+
+  public override init(frame: CGRect) {
+    self.hintOverlayView = CSkinHintOverlayView(assetCache: assetCache)
+    super.init(frame: frame)
+
+    // CRITICAL for iOS 26 Liquid Glass pass-through: NEVER paint an opaque backdrop!
+    isOpaque = false
+    backgroundColor = .clear
+    clipsToBounds = false
+
+    for container in [preeditContainer, toolbarContainer, horizontalCandidatesContainer, keyboardContainer] {
+      container.isOpaque = false
+      container.backgroundColor = .clear
+      addSubview(container)
+    }
+
+    preeditContainer.addSubview(preeditView)
+    horizontalCandidatesContainer.isHidden = true
+
+    filterPanelView.isHidden = true
+    filterPanelView.onSelectCandidate = { [weak self] item in
+      guard let self = self else { return }
+      self.setCandidateFilterPanelVisible(false)
+      self.delegate?.skinKeyboard(self, didSelectCandidate: item)
+    }
+    filterPanelView.onCollapse = { [weak self] in
+      self?.setCandidateFilterPanelVisible(false)
+    }
+    filterPanelView.onBackspace = { [weak self] in
+      guard let self = self else { return }
+      self.delegate?.skinKeyboard(self, didTriggerAction: .backspace, sourceKey: "filterPanelBackspace")
+    }
+    filterPanelView.strokeMatcher = { [weak self] item, stroke in
+      guard let self = self, let delegate = self.delegate else { return true }
+      return delegate.skinKeyboard(self, candidate: item, matchesStroke: stroke)
+    }
+    addSubview(filterPanelView)
+    addSubview(hintOverlayView)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  // MARK: - Public Loading & State API
+
+  /// Loads a `.cskin` package and renders the specified keyboard type, appearance, device, and orientation.
+  @discardableResult
+  public func load(
+    skin: CSkinPackage,
+    keyboardType: String = "pinyin",
+    appearance: CSkinAppearance,
+    device: CSkinDeviceIdiom,
+    orientation: CSkinOrientation
+  ) -> Bool {
+    if skinPackage?.metadata.folderName != skin.metadata.folderName {
+      // Schema v2: switching skins clears custom skinStates
+      runtimeContext.skinStates.removeAll()
+      assetCache.clearAll()
+    }
+    self.skinPackage = skin
+    self.activeKeyboardType = keyboardType
+    self.appearance = appearance
+    self.deviceIdiom = device
+    self.orientation = orientation
+    return reloadActiveKeyboardLayout()
+  }
+
+  /// Switches to another keyboard page (`pinyin`, `alphabetic`, `numeric`, `symbolic`, `kaomoji`, `abcNumeric`, `abcSymbolic`, `cnSymbolic`, `emojis`, etc.).
+  /// If `emojis` is not declared in `config.yaml`, notifies `delegate?.skinKeyboardDidRequestBuiltInEmojiPanel`.
+  public func switchKeyboardType(_ keyboardType: String) {
+    guard let skin = skinPackage else {
+      if keyboardType == "emojis" {
+        delegate?.skinKeyboardDidRequestBuiltInEmojiPanel(self)
+      }
+      return
+    }
+
+    if keyboardType == "emojis",
+       skin.config.resolveFileName(keyboardType: "emojis", device: deviceIdiom, orientation: orientation) == nil
+    {
+      delegate?.skinKeyboardDidRequestBuiltInEmojiPanel(self)
+      return
+    }
+
+    let previousType = activeKeyboardType
+    activeKeyboardType = keyboardType
+    guard reloadActiveKeyboardLayout() else {
+      activeKeyboardType = previousType
+      if keyboardType == "emojis" {
+        delegate?.skinKeyboardDidRequestBuiltInEmojiPanel(self)
+      }
+      return
+    }
+    setCandidateFilterPanelVisible(false)
+    delegate?.skinKeyboard(self, didSwitchKeyboardType: keyboardType)
+  }
+
+  public func setAppearance(_ newAppearance: CSkinAppearance) {
+    guard newAppearance != appearance else { return }
+    appearance = newAppearance
+    _ = reloadActiveKeyboardLayout()
+  }
+
+  public func setOrientation(_ newOrientation: CSkinOrientation, device: CSkinDeviceIdiom? = nil) {
+    let targetDevice = device ?? deviceIdiom
+    guard newOrientation != orientation || targetDevice != deviceIdiom else { return }
+    orientation = newOrientation
+    deviceIdiom = targetDevice
+    _ = reloadActiveKeyboardLayout()
+  }
+
+  /// Updates the live runtime context (preediting, shift case, returnKeyType, hasText, enablesReturnKeyAutomatically,
+  /// RIME schema/options, lock states) and refreshes all buttons in-place.
+  public func updateRuntimeContext(_ newContext: CSkinRuntimeContext) {
+    var merged = newContext
+    // Preserve engine-managed skinStates unless caller explicitly supplied non-empty states
+    if merged.skinStates.isEmpty && !runtimeContext.skinStates.isEmpty {
+      merged.skinStates = runtimeContext.skinStates
+    }
+    runtimeContext = merged
+    for btn in allButtonViews {
+      btn.updateRuntimeContext(runtimeContext)
+    }
+  }
+
+  /// Updates candidates, T9 pinyin syllables, preedit text, and composing state.
+  /// Automatically switches the toolbar region between `toolbarLayout` (idle) and `horizontalCandidatesLayout`
+  /// (composing OR post-commit prediction chips).
+  public func updateCandidates(
+    _ candidates: [CSkinCandidateItem],
+    t9PinyinSyllables: [String] = [],
+    preeditText: String = "",
+    isComposing: Bool
+  ) {
+    currentCandidates = candidates
+    currentT9PinyinSyllables = t9PinyinSyllables
+    preeditDisplayText = preeditText
+
+    let hasCandidateBar = !(activeLayout?.horizontalCandidatesLayout.isEmpty ?? true)
+    let shouldShowCandidates = hasCandidateBar && (isComposing || !candidates.isEmpty)
+    isShowingCandidatesOverlay = shouldShowCandidates
+    horizontalCandidatesContainer.isHidden = !shouldShowCandidates
+    toolbarContainer.isHidden = shouldShowCandidates
+
+    if !shouldShowCandidates && !filterPanelView.isHidden {
+      setCandidateFilterPanelVisible(false)
+    }
+
+    for bar in candidateBarViews {
+      bar.updateCandidates(candidates)
+    }
+    for strip in t9PinyinStripViews {
+      strip.updateSyllables(t9PinyinSyllables)
+    }
+    if !filterPanelView.isHidden {
+      filterPanelView.updateCandidates(candidates)
+    }
+  }
+
+  public func toggleCandidateFilterPanel() {
+    setCandidateFilterPanelVisible(filterPanelView.isHidden)
+  }
+
+  public func setCandidateFilterPanelVisible(_ visible: Bool) {
+    if visible {
+      filterPanelView.resetFilters()
+      filterPanelView.updateCandidates(currentCandidates)
+      filterPanelView.isHidden = false
+      bringSubviewToFront(filterPanelView)
+      bringSubviewToFront(hintOverlayView)
+    } else {
+      filterPanelView.isHidden = true
+    }
+    setNeedsLayout()
+  }
+
+  /// Purges cached sprite images, decoded YAML layouts, and sprite atlases under memory pressure
+  /// (wire from `UIInputViewController.didReceiveMemoryWarning()`).
+  public func purgeMemoryCaches() {
+    assetCache.clearAll()
+    skinPackage?.clearCaches()
+  }
+
+  // MARK: - Layout & Dynamic Height
+
+  public override var intrinsicContentSize: CGSize {
+    CGSize(width: UIView.noIntrinsicMetric, height: preferredTotalHeight)
+  }
+
+  public override func layoutSubviews() {
+    super.layoutSubviews()
+    guard let layout = activeLayout, bounds.width > 0 else { return }
+
+    let screenH = Double(window?.screen.bounds.height ?? UIScreen.main.bounds.height)
+    let scale = Double(window?.screen.scale ?? UIScreen.main.scale)
+    let frames = CSkinLayoutCalculator.calculateRegionFrames(
+      layout: layout,
+      width: Double(bounds.width),
+      screenHeight: screenH,
+      inlineInputMode: inlineInputMode,
+      orientation: orientation,
+      heightConfig: heightConfig
+    )
+
+    preferredTotalHeight = CGFloat(frames.totalHeight)
+    notifyPreferredHeightIfChanged()
+
+    preeditContainer.frame = frames.preeditFrame.cgRect
+    preeditContainer.isHidden = frames.preeditFrame.isEmpty
+    preeditView.frame = preeditContainer.bounds
+
+    toolbarContainer.frame = frames.toolbarFrame.cgRect
+    horizontalCandidatesContainer.frame = frames.toolbarFrame.cgRect
+    keyboardContainer.frame = frames.keyboardFrame.cgRect
+
+    filterPanelView.frame = frames.expandedCandidatesFrame.cgRect
+    hintOverlayView.frame = bounds
+
+    layoutRegion(
+      container: preeditContainer,
+      regionStyle: layout.preeditStyle,
+      layoutNodes: [],
+      layout: layout,
+      scale: scale
+    )
+    layoutRegion(
+      container: toolbarContainer,
+      regionStyle: layout.toolbarStyle,
+      layoutNodes: layout.toolbarLayout,
+      layout: layout,
+      scale: scale
+    )
+    layoutRegion(
+      container: horizontalCandidatesContainer,
+      regionStyle: layout.horizontalCandidatesStyle,
+      layoutNodes: layout.horizontalCandidatesLayout,
+      layout: layout,
+      scale: scale
+    )
+    layoutRegion(
+      container: keyboardContainer,
+      regionStyle: layout.keyboardStyle,
+      layoutNodes: layout.keyboardLayout,
+      layout: layout,
+      scale: scale
+    )
+  }
+
+  private func notifyPreferredHeightIfChanged() {
+    guard let layout = activeLayout else { return }
+    let screenH = Double(window?.screen.bounds.height ?? UIScreen.main.bounds.height)
+    let frames = CSkinLayoutCalculator.calculateRegionFrames(
+      layout: layout,
+      width: Double(max(bounds.width, 390)),
+      screenHeight: screenH,
+      inlineInputMode: inlineInputMode,
+      orientation: orientation,
+      heightConfig: heightConfig
+    )
+    let nextHeight = CGFloat(frames.totalHeight)
+    preferredTotalHeight = nextHeight
+    if abs(nextHeight - lastNotifiedHeight) > 0.5 {
+      lastNotifiedHeight = nextHeight
+      invalidateIntrinsicContentSize()
+      delegate?.skinKeyboard(self, didChangePreferredHeight: nextHeight)
+    }
+  }
+
+  // MARK: - View Hierarchy Reconstruction
+
+  private func reloadActiveKeyboardLayout() -> Bool {
+    hintOverlayView.dismiss()
+
+    guard let skin = skinPackage else { return false }
+    guard let loaded = try? skin.loadKeyboardLayout(
+      keyboardType: activeKeyboardType,
+      device: deviceIdiom,
+      orientation: orientation,
+      appearance: appearance
+    ) else {
+      return false
+    }
+
+    activeLayout = loaded
+    rebuildAllRegionViews(for: loaded)
+    setNeedsLayout()
+    layoutIfNeeded()
+    notifyPreferredHeightIfChanged()
+    return true
+  }
+
+  private func rebuildAllRegionViews(for layout: CSkinKeyboardLayout) {
+    // Tear down existing region subviews cleanly
+    for container in [preeditContainer, toolbarContainer, horizontalCandidatesContainer, keyboardContainer] {
+      for sub in container.subviews where sub !== preeditView {
+        sub.removeFromSuperview()
+      }
+    }
+    regionBgViews.removeAll(keepingCapacity: true)
+    buttonViewsByRegion.removeAll(keepingCapacity: true)
+    allButtonViews.removeAll(keepingCapacity: true)
+    placedCellsByRegion.removeAll(keepingCapacity: true)
+    candidateBarViews.removeAll(keepingCapacity: true)
+    t9PinyinStripViews.removeAll(keepingCapacity: true)
+    subClassifiedGridViews.removeAll(keepingCapacity: true)
+
+    // Preedit area
+    installRegionBackground(regionStyle: layout.preeditStyle, in: preeditContainer, layout: layout)
+    preeditContainer.bringSubviewToFront(preeditView)
+    preeditView.configure(regionStyle: layout.preeditStyle, foregroundStyle: layout.resolvedPreeditForegroundStyle)
+    preeditView.text = preeditDisplayText
+
+    // Toolbar area
+    installRegionBackground(regionStyle: layout.toolbarStyle, in: toolbarContainer, layout: layout)
+    buildCellViews(for: layout.toolbarLayout, in: toolbarContainer, layout: layout)
+
+    // Horizontal candidates overlay
+    installRegionBackground(regionStyle: layout.horizontalCandidatesStyle, in: horizontalCandidatesContainer, layout: layout)
+    buildCellViews(for: layout.horizontalCandidatesLayout, in: horizontalCandidatesContainer, layout: layout)
+
+    // Main keyboard area
+    installRegionBackground(regionStyle: layout.keyboardStyle, in: keyboardContainer, layout: layout)
+    buildCellViews(for: layout.keyboardLayout, in: keyboardContainer, layout: layout)
+
+    // Pair classifiedSymbols <-> subClassifiedSymbols if present (e.g. kaomoji)
+    wireSubClassifiedPairIfNeeded(in: keyboardContainer, layout: layout)
+
+    // Configure candidate filter panel
+    filterPanelView.configure(
+      style: layout.candidateFilterPanelStyle,
+      candidateCornerRadius: layout.resolvedHorizontalCandidateStyle?.backgroundCornerRadius
+    )
+
+    // Re-apply current candidates & syllables to freshly built views
+    for bar in candidateBarViews {
+      bar.hideFirstCandidate = hideFirstCandidate
+      bar.showComments = showCandidateComments
+      bar.preeditDisplayText = preeditDisplayText
+      bar.updateCandidates(currentCandidates)
+    }
+    for strip in t9PinyinStripViews {
+      strip.updateSyllables(currentT9PinyinSyllables)
+    }
+    let showCandidates = !layout.horizontalCandidatesLayout.isEmpty && isShowingCandidatesOverlay
+    horizontalCandidatesContainer.isHidden = !showCandidates
+    toolbarContainer.isHidden = showCandidates
+  }
+
+  private func installRegionBackground(
+    regionStyle: CSkinRegionStyle?,
+    in container: UIView,
+    layout: CSkinKeyboardLayout
+  ) {
+    guard let bgName = regionStyle?.backgroundStyle,
+          let bgStyle = layout.subStyles[bgName],
+          let bgView = CSkinSubStyleViewFactory.makeView(
+            style: bgStyle,
+            highlighted: false,
+            context: runtimeContext,
+            package: skinPackage,
+            appearance: appearance,
+            assetCache: assetCache
+          )
+    else { return }
+    bgView.tag = 999_001
+    container.insertSubview(bgView, at: 0)
+    regionBgViews.append(bgView)
+  }
+
+  private func buildCellViews(
+    for nodes: [CSkinLayoutNode],
+    in container: UIView,
+    layout: CSkinKeyboardLayout
+  ) {
+    let cellNames = collectCellNames(from: nodes)
+    let regionId = ObjectIdentifier(container)
+    var entries: [(String, UIView)] = []
+    var buttons: [CSkinButtonView] = []
+
+    for name in cellNames {
+      if let collection = layout.collections[name] {
+        let view = makeCollectionView(for: collection, layout: layout)
+        container.addSubview(view)
+        entries.append((name, view))
+      } else if let buttonNode = layout.buttons[name] {
+        let btnView = makeButtonView(for: buttonNode, layout: layout)
+        container.addSubview(btnView)
+        entries.append((name, btnView))
+        buttons.append(btnView)
+        allButtonViews.append(btnView)
+      }
+    }
+
+    placedCellsByRegion[regionId] = entries
+    buttonViewsByRegion[regionId] = buttons
+  }
+
+  private func makeButtonView(for node: CSkinButtonNode, layout: CSkinKeyboardLayout) -> CSkinButtonView {
+    let btn = CSkinButtonView(
+      buttonNode: node,
+      layout: layout,
+      context: runtimeContext,
+      package: skinPackage,
+      appearance: appearance,
+      assetCache: assetCache
+    )
+
+    btn.onPressFeedback = { [weak self] action in
+      guard let self = self else { return }
+      self.delegate?.skinKeyboard(self, didPressKeyWithAction: action)
+    }
+    btn.onAction = { [weak self] action, keyName in
+      self?.handleButtonAction(action, sourceKey: keyName)
+    }
+    btn.onRepeatAction = { [weak self] action, keyName in
+      guard let self = self else { return }
+      self.delegate?.skinKeyboard(self, didTriggerRepeatAction: action, sourceKey: keyName)
+    }
+    btn.onSpaceDragOffset = { [weak self] offset in
+      guard let self = self else { return }
+      self.delegate?.skinKeyboard(self, didDragSpaceByCharacterOffset: offset)
+    }
+    btn.onShowHintBubble = { [weak self, weak btn] hintStyle, localVisualRect in
+      guard let self = self, let btn = btn, let activeLayout = self.activeLayout else { return }
+      let rectInOverlay = btn.convert(localVisualRect, to: self.hintOverlayView)
+      self.hintOverlayView.showBubble(
+        hintStyle: hintStyle,
+        keyVisualRect: rectInOverlay,
+        layout: activeLayout,
+        context: self.runtimeContext,
+        package: self.skinPackage,
+        appearance: self.appearance
+      )
+    }
+    btn.onShowHintGrid = { [weak self, weak btn] grid, localVisualRect, localTouchPt in
+      guard let self = self, let btn = btn, let activeLayout = self.activeLayout else { return }
+      let rectInOverlay = btn.convert(localVisualRect, to: self.hintOverlayView)
+      let touchInOverlay = btn.convert(localTouchPt, to: self.hintOverlayView)
+      self.hintOverlayView.showHintGrid(
+        grid: grid,
+        keyVisualRect: rectInOverlay,
+        touchPointInOverlay: touchInOverlay,
+        layout: activeLayout,
+        context: self.runtimeContext,
+        package: self.skinPackage,
+        appearance: self.appearance
+      )
+    }
+    btn.onShowHintRow = { [weak self, weak btn] row, localVisualRect in
+      guard let self = self, let btn = btn, let activeLayout = self.activeLayout else { return }
+      let rectInOverlay = btn.convert(localVisualRect, to: self.hintOverlayView)
+      self.hintOverlayView.showHintSymbolsRow(
+        row: row,
+        keyVisualRect: rectInOverlay,
+        layout: activeLayout,
+        context: self.runtimeContext,
+        package: self.skinPackage,
+        appearance: self.appearance
+      )
+    }
+    btn.onUpdateHintSelection = { [weak self, weak btn] localTouchPt in
+      guard let self = self, let btn = btn else { return }
+      let ptInOverlay = btn.convert(localTouchPt, to: self.hintOverlayView)
+      self.hintOverlayView.updateSelection(forTouchPoint: ptInOverlay)
+    }
+    btn.onCommitHintSelection = { [weak self] in
+      self?.hintOverlayView.commitSelectionAndDismiss()
+    }
+    btn.onDismissHintOverlay = { [weak self] in
+      self?.hintOverlayView.dismiss()
+    }
+    return btn
+  }
+
+  private func makeCollectionView(for node: CSkinCollectionNode, layout: CSkinKeyboardLayout) -> UIView {
+    switch node.type {
+    case .horizontalCandidates:
+      let bar = CSkinCandidateBarView(frame: .zero)
+      let style = node.candidateStyle.flatMap { layout.candidateStyles[$0] }
+      let closeStyle = layout.predictCloseButton?.foregroundStyle.first.flatMap { layout.subStyles[$0] }
+      bar.configure(
+        collectionNode: node,
+        candidateStyle: style,
+        contextMenu: layout.candidateContextMenu,
+        predictCloseButtonStyle: closeStyle
+      )
+      bar.onSelectCandidate = { [weak self] item in
+        guard let self = self else { return }
+        self.delegate?.skinKeyboard(self, didSelectCandidate: item)
+      }
+      bar.onInvokeContextMenu = { [weak self] action, item in
+        guard let self = self else { return }
+        self.delegate?.skinKeyboard(self, didInvokeCandidateContextAction: action, candidate: item)
+      }
+      bar.onDismissPredictions = { [weak self] in
+        guard let self = self else { return }
+        self.delegate?.skinKeyboardDidDismissPredictions(self)
+      }
+      candidateBarViews.append(bar)
+      return bar
+
+    case .t9HorizontalSymbols:
+      let strip = CSkinT9PinyinStripView(frame: .zero)
+      strip.configure(
+        collectionNode: node,
+        layout: layout,
+        context: runtimeContext,
+        package: skinPackage,
+        appearance: appearance,
+        assetCache: assetCache
+      )
+      strip.onSelectSyllable = { [weak self] syllable in
+        guard let self = self else { return }
+        self.delegate?.skinKeyboard(self, didSelectT9PinyinSyllable: syllable)
+      }
+      t9PinyinStripViews.append(strip)
+      return strip
+
+    case .classifiedSymbols:
+      let catView = CSkinClassifiedCategoryListView(frame: .zero)
+      let items = node.dataSource.flatMap { layout.dataSources[$0] } ?? []
+      catView.configure(
+        node: node,
+        categories: items,
+        layout: layout,
+        context: runtimeContext,
+        package: skinPackage,
+        appearance: appearance,
+        assetCache: assetCache
+      )
+      return catView
+
+    case .subClassifiedSymbols, .symbols, .horizontalSymbols, .numericSymbols, .categorySymbols, .t9Symbols:
+      let gridView = CSkinSubClassifiedGridView(frame: .zero)
+      let items = node.dataSource.flatMap { layout.dataSources[$0] } ?? []
+      gridView.configure(
+        node: node,
+        items: items,
+        layout: layout,
+        context: runtimeContext,
+        package: skinPackage,
+        appearance: appearance,
+        assetCache: assetCache
+      )
+      gridView.onSelectItem = { [weak self] item in
+        guard let self = self else { return }
+        self.delegate?.skinKeyboard(self, didSelectSymbol: item)
+      }
+      if node.type == .subClassifiedSymbols {
+        subClassifiedGridViews.append(gridView)
+      }
+      return gridView
+
+    case .verticalCandidates, .button:
+      return UIView(frame: .zero)
+    }
+  }
+
+  /// Wires `classifiedSymbols` category taps directly to the sibling `subClassifiedSymbols` grid
+  /// using `layout.resolveSubClassifiedSymbols()` (handles `kaomoji` dynamic `root[categoryName]` arrays).
+  private func wireSubClassifiedPairIfNeeded(in container: UIView, layout: CSkinKeyboardLayout) {
+    guard let paired = layout.resolveSubClassifiedSymbols() else { return }
+    let entries = placedCellsByRegion[ObjectIdentifier(container)] ?? []
+    guard
+      let catView = entries.first(where: { $0.name == paired.categoriesNode.name })?.view as? CSkinClassifiedCategoryListView,
+      let subView = entries.first(where: { $0.name == paired.subGridNode.name })?.view as? CSkinSubClassifiedGridView
+    else { return }
+
+    subView.updateItems(paired.items(forCategoryIndex: 0))
+    catView.onSelectCategoryIndex = { [weak subView] index in
+      subView?.updateItems(paired.items(forCategoryIndex: index))
+    }
+  }
+
+  private func layoutRegion(
+    container: UIView,
+    regionStyle: CSkinRegionStyle?,
+    layoutNodes: [CSkinLayoutNode],
+    layout: CSkinKeyboardLayout,
+    scale: Double
+  ) {
+    if let bgView = container.viewWithTag(999_001) {
+      bgView.frame = container.bounds
+    }
+
+    guard !layoutNodes.isEmpty, !container.bounds.isEmpty else { return }
+    let innerRect = CSkinRect(cgRect: container.bounds).inset(by: regionStyle?.insets ?? .zero)
+    let placed = CSkinLayoutCalculator.calculateCells(
+      nodes: layoutNodes,
+      in: innerRect,
+      layout: layout,
+      isSplit: runtimeContext.isSplit,
+      displayScale: scale
+    )
+
+    let entries = placedCellsByRegion[ObjectIdentifier(container)] ?? []
+    var viewIndexByName: [String: [UIView]] = [:]
+    for (name, view) in entries {
+      viewIndexByName[name, default: []].append(view)
+    }
+    var consumed: [String: Int] = [:]
+
+    for cell in placed {
+      let idx = consumed[cell.name] ?? 0
+      if let views = viewIndexByName[cell.name], idx < views.count {
+        views[idx].frame = cell.touchRect.cgRect
+        consumed[cell.name] = idx + 1
+      }
+    }
+  }
+
+  private func collectCellNames(from nodes: [CSkinLayoutNode]) -> [String] {
+    var names: [String] = []
+    for node in nodes {
+      switch node {
+      case .cell(let name):
+        names.append(name)
+      case .hStack(_, let subviews), .vStack(_, let subviews):
+        names.append(contentsOf: collectCellNames(from: subviews))
+      }
+    }
+    return names
+  }
+
+  // MARK: - Action Routing
+
+  private func handleButtonAction(_ action: CSkinAction, sourceKey: String) {
+    // Track lastAction for Schema v2 `when.lastAction` predicate
+    runtimeContext.lastAction = action
+
+    // Skin-internal state toggles (`setSkinState` / `toggleSkinState`)
+    if CSkinStateResolver.applySkinStateAction(action, to: &runtimeContext.skinStates) {
+      updateRuntimeContext(runtimeContext)
+      return
+    }
+
+    switch action {
+    case .keyboardType(let targetType):
+      switchKeyboardType(targetType)
+      return
+
+    case .returnPrimaryKeyboard:
+      if activeKeyboardType != "pinyin" {
+        switchKeyboardType("pinyin")
+      }
+      delegate?.skinKeyboardDidRequestReturnPrimaryKeyboard(self)
+      return
+
+    case .returnLastKeyboard:
+      delegate?.skinKeyboardDidRequestReturnLastKeyboard(self)
+      return
+
+    case .shortcut(let cmd):
+      switch cmd {
+      case .candidateFilterPanelToggle, .candidatesBarStateToggle:
+        toggleCandidateFilterPanel()
+        return
+      case .subCollectionPageUp:
+        subClassifiedGridViews.forEach { $0.scrollPage(up: true) }
+        return
+      case .subCollectionPageDown:
+        subClassifiedGridViews.forEach { $0.scrollPage(up: false) }
+        return
+      default:
+        delegate?.skinKeyboard(self, didRequestShortcut: cmd)
+        return
+      }
+
+    case .none:
+      return
+
+    default:
+      delegate?.skinKeyboard(self, didTriggerAction: action, sourceKey: sourceKey)
+    }
+  }
+}
+#endif

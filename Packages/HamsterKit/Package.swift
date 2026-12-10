@@ -16,6 +16,7 @@ let package = Package(
   dependencies: [
     .package(url: "https://github.com/weichsel/ZIPFoundation.git", exact: "0.9.20"),
     .package(url: "https://github.com/jpsim/Yams.git", from: "5.1.3"),
+    .package(path: "../HamsterPanels"),
   ],
   targets: [
     .target(
@@ -23,6 +24,7 @@ let package = Package(
       dependencies: [
         "ZIPFoundation",
         "Yams",
+        .product(name: "HamsterPanelsCore", package: "HamsterPanels"),
       ],
       path: "Sources"),
     .testTarget(

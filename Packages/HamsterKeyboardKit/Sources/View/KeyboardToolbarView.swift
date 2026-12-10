@@ -7,6 +7,8 @@
 
 import Combine
 import HamsterKit
+import HamsterPanelsCore
+import HamsterPredictionCore
 import HamsterUIKit
 import UIKit
 
@@ -22,6 +24,7 @@ class KeyboardToolbarView: NibLessView {
   private let actionHandler: KeyboardActionHandler
   private let keyboardContext: KeyboardContext
   private var rimeContext: RimeContext
+  private weak var smartInputCoordinator: SmartInputKeyboardCoordinator?
   private var style: CandidateBarStyle
   private var userInterfaceStyle: UIUserInterfaceStyle
   private var oldBounds: CGRect = .zero
@@ -65,6 +68,30 @@ class KeyboardToolbarView: NibLessView {
     return view
   }()
 
+  // 增强工具栏快速按钮条（剪贴板、常用语、表情、颜文字、皮肤、高度）
+  private lazy var enhancedToolbarStack: UIStackView = {
+    let stack = UIStackView()
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    stack.axis = .horizontal
+    stack.alignment = .center
+    stack.distribution = .equalSpacing
+    stack.spacing = 6
+    return stack
+  }()
+
+  /// 上屏后离线联想词条（仅在非组字状态且有联想结果时显示）
+  private lazy var predictionStripView: SmartInputPredictionStripView = {
+    let strip = SmartInputPredictionStripView(frame: .zero)
+    strip.translatesAutoresizingMaskIntoConstraints = false
+    strip.onSelectPrediction = { [weak self] candidate in
+      self?.smartInputCoordinator?.handleSelectPrediction(candidate)
+    }
+    strip.onDismiss = { [weak self] in
+      self?.smartInputCoordinator?.clearPredictions()
+    }
+    return strip
+  }()
+
   /// 候选文字视图
   lazy var candidateBarView: CandidateBarView = {
     let view = CandidateBarView(
@@ -76,11 +103,18 @@ class KeyboardToolbarView: NibLessView {
     return view
   }()
 
-  init(appearance: KeyboardAppearance, actionHandler: KeyboardActionHandler, keyboardContext: KeyboardContext, rimeContext: RimeContext) {
+  init(
+    appearance: KeyboardAppearance,
+    actionHandler: KeyboardActionHandler,
+    keyboardContext: KeyboardContext,
+    rimeContext: RimeContext,
+    smartInputCoordinator: SmartInputKeyboardCoordinator? = nil
+  ) {
     self.appearance = appearance
     self.actionHandler = actionHandler
     self.keyboardContext = keyboardContext
     self.rimeContext = rimeContext
+    self.smartInputCoordinator = smartInputCoordinator
     // KeyboardToolbarView 为 candidateBarStyle 样式根节点, 这里生成一次，减少计算次数
     self.style = appearance.candidateBarStyle
     self.userInterfaceStyle = keyboardContext.colorScheme
@@ -113,8 +147,14 @@ class KeyboardToolbarView: NibLessView {
     if keyboardContext.displayAppIconButton {
       commonFunctionBar.addSubview(iconButton)
     }
+    if smartInputCoordinator != nil {
+      commonFunctionBar.addSubview(enhancedToolbarStack)
+    }
     if keyboardContext.displayKeyboardDismissButton {
       commonFunctionBar.addSubview(dismissKeyboardButton)
+    }
+    if smartInputCoordinator != nil {
+      addSubview(predictionStripView)
     }
   }
 
@@ -146,6 +186,26 @@ class KeyboardToolbarView: NibLessView {
       ])
     }
 
+    if smartInputCoordinator != nil {
+      let leadingAnchorRef = keyboardContext.displayAppIconButton
+        ? iconButton.trailingAnchor
+        : commonFunctionBar.leadingAnchor
+      let trailingAnchorRef = keyboardContext.displayKeyboardDismissButton
+        ? dismissKeyboardButton.leadingAnchor
+        : commonFunctionBar.trailingAnchor
+      constraints.append(contentsOf: [
+        enhancedToolbarStack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchorRef, constant: 6),
+        enhancedToolbarStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchorRef, constant: -6),
+        enhancedToolbarStack.centerXAnchor.constraint(equalTo: commonFunctionBar.centerXAnchor),
+        enhancedToolbarStack.centerYAnchor.constraint(equalTo: commonFunctionBar.centerYAnchor),
+
+        predictionStripView.topAnchor.constraint(equalTo: topAnchor),
+        predictionStripView.bottomAnchor.constraint(equalTo: bottomAnchor),
+        predictionStripView.leadingAnchor.constraint(equalTo: leadingAnchor),
+        predictionStripView.trailingAnchor.constraint(equalTo: trailingAnchor),
+      ])
+    }
+
     NSLayoutConstraint.activate(constraints)
   }
 
@@ -157,15 +217,54 @@ class KeyboardToolbarView: NibLessView {
     if keyboardContext.displayKeyboardDismissButton {
       dismissKeyboardButton.tintColor = style.toolbarButtonFrontColor
     }
+    rebuildEnhancedToolbarButtons()
+    predictionStripView.applyStyle(
+      textColor: style.candidateTextColor,
+      backgroundColor: style.toolbarButtonBackgroundColor.withAlphaComponent(0.25)
+    )
+  }
+
+  private func rebuildEnhancedToolbarButtons() {
+    guard let coordinator = smartInputCoordinator else { return }
+    for sub in enhancedToolbarStack.arrangedSubviews {
+      enhancedToolbarStack.removeArrangedSubview(sub)
+      sub.removeFromSuperview()
+    }
+    let actions = coordinator.settings.enhancedToolbarItems.filter { $0 != .dismiss }.prefix(6)
+    let symCfg = UIImage.SymbolConfiguration(pointSize: 16, weight: .regular)
+    for action in actions {
+      let btn = UIButton(type: .system)
+      btn.setImage(UIImage(systemName: action.systemImageName, withConfiguration: symCfg), for: .normal)
+      btn.tintColor = style.toolbarButtonFrontColor
+      btn.accessibilityLabel = action.displayName
+      btn.widthAnchor.constraint(equalToConstant: 32).isActive = true
+      btn.heightAnchor.constraint(equalToConstant: 32).isActive = true
+      btn.addAction(UIAction { [weak self] _ in
+        self?.smartInputCoordinator?.handleEnhancedToolbarAction(action)
+      }, for: .touchUpInside)
+      enhancedToolbarStack.addArrangedSubview(btn)
+    }
   }
 
   func combine() {
+    smartInputCoordinator?.onOriginalModePredictionsChanged = { [weak self] predictions in
+      guard let self = self else { return }
+      let showPred = self.rimeContext.userInputKey.isEmpty && !predictions.isEmpty
+      self.predictionStripView.updatePredictions(showPred ? predictions : [])
+      if self.rimeContext.userInputKey.isEmpty {
+        self.commonFunctionBar.isHidden = showPred
+      }
+    }
+
     rimeContext.userInputKeyPublished
       .receive(on: DispatchQueue.main)
       .sink { [weak self] in
         guard let self = self else { return }
         let isEmpty = $0.isEmpty
-        self.commonFunctionBar.isHidden = !isEmpty
+        if !isEmpty {
+          self.predictionStripView.updatePredictions([])
+        }
+        self.commonFunctionBar.isHidden = !isEmpty || !self.predictionStripView.isHidden
         self.candidateBarView.isHidden = isEmpty
 
         if self.candidateBarView.superview == nil {

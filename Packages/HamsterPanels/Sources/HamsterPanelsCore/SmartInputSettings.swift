@@ -1,0 +1,400 @@
+import Foundation
+
+/// Actions available on the SmartInput enhanced keyboard toolbar.
+public enum EnhancedToolbarAction: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
+  case clipboard
+  case phrases
+  case emoji
+  case kaomoji
+  case predictionToggle
+  case skinSwitch
+  case keyboardHeight
+  case dismiss
+
+  public static let defaultItems: [EnhancedToolbarAction] = [
+    .clipboard,
+    .phrases,
+    .emoji,
+    .kaomoji,
+    .predictionToggle,
+    .skinSwitch,
+    .keyboardHeight,
+    .dismiss,
+  ]
+
+  public var displayName: String {
+    switch self {
+    case .clipboard: return "剪贴板"
+    case .phrases: return "常用语"
+    case .emoji: return "表情"
+    case .kaomoji: return "颜文字"
+    case .predictionToggle: return "联想开关"
+    case .skinSwitch: return "切换皮肤"
+    case .keyboardHeight: return "键盘高度"
+    case .dismiss: return "收起键盘"
+    }
+  }
+
+  public var systemImageName: String {
+    switch self {
+    case .clipboard: return "doc.on.clipboard"
+    case .phrases: return "text.bubble"
+    case .emoji: return "face.smiling"
+    case .kaomoji: return "sparkles"
+    case .predictionToggle: return "wand.and.stars"
+    case .skinSwitch: return "paintbrush"
+    case .keyboardHeight: return "arrow.up.and.down"
+    case .dismiss: return "keyboard.chevron.compact.down"
+    }
+  }
+}
+
+/// Additive SmartInput user settings model.
+///
+/// Stored exclusively under `smartinput.*` keys in the shared App Group `UserDefaults`
+/// so upstream Hamster configuration and behavior remain 100% untouched unless opted in.
+public struct SmartInputSettings: Codable, Equatable, Sendable {
+  // MARK: - CSkin Engine & Appearance
+
+  /// Master switch for the `.cskin` (Schema v2) skin engine.
+  /// Defaults to `false` so original Hamster keyboard behavior is 100% preserved until enabled.
+  public var enableCSkinEngine: Bool
+  /// Active `.cskin` skin identifier (e.g. `"iOS26-T9"`).
+  public var selectedSkinName: String
+  /// User-imported `.cskin` skin names available in the shared container.
+  public var importedSkinNames: [String]
+  /// Portrait keyboard height adjustment offset in points (`-60...120`).
+  public var keyboardHeightPortraitOffset: Double
+  /// Landscape keyboard height adjustment offset in points (`-40...80`).
+  public var keyboardHeightLandscapeOffset: Double
+  /// Preserves iOS 26 Liquid Glass transparent background pass-through when CSkin is active.
+  public var enableLiquidGlassTransparentBackground: Bool
+
+  // MARK: - Prediction & Inline Preedit
+
+  /// Enables offline post-commit next-word prediction (上屏后联想).
+  public var enableNextWordPrediction: Bool
+  /// Maximum number of next-word prediction candidates shown in the candidate bar.
+  public var predictionMaxCandidates: Int
+  /// Enables sentence grammar prediction (librime-octagram).
+  public var enableSentenceGrammarPrediction: Bool
+  /// Shows the top candidate inline inside the marked/preedit text region.
+  public var inlinePreeditShowFirstCandidate: Bool
+  /// Hides the first candidate chip in the candidate bar (commonly paired with inline preedit).
+  public var hideFirstCandidateInBar: Bool
+
+  // MARK: - Clipboard, Paste Banner & OTP
+
+  /// Enables local-only clipboard history capture when the keyboard appears.
+  public var enableClipboardMonitor: Bool
+  /// Shows a floating 1-tap paste banner when a new clipboard or OTP item is detected.
+  public var enablePasteBanner: Bool
+  /// Extracts Chinese/English SMS verification codes (OTP) from clipboard text.
+  public var enableOTPExtraction: Bool
+  /// Maximum unpinned clipboard history capacity retained in local SQLite storage.
+  public var clipboardMaxHistory: Int
+
+  // MARK: - Enhanced Toolbar
+
+  /// Ordered actions shown in the SmartInput enhanced toolbar.
+  public var enhancedToolbarItems: [EnhancedToolbarAction]
+
+  // MARK: - Bounds
+
+  public static let portraitOffsetRange: ClosedRange<Double> = -60...120
+  public static let landscapeOffsetRange: ClosedRange<Double> = -40...80
+  public static let predictionMaxCandidatesRange: ClosedRange<Int> = 1...20
+  public static let clipboardMaxHistoryRange: ClosedRange<Int> = 10...500
+
+  public init(
+    enableCSkinEngine: Bool = false,
+    selectedSkinName: String = "iOS26-T9",
+    importedSkinNames: [String] = [],
+    keyboardHeightPortraitOffset: Double = 0,
+    keyboardHeightLandscapeOffset: Double = 0,
+    enableLiquidGlassTransparentBackground: Bool = true,
+    enableNextWordPrediction: Bool = true,
+    predictionMaxCandidates: Int = 8,
+    enableSentenceGrammarPrediction: Bool = true,
+    inlinePreeditShowFirstCandidate: Bool = false,
+    hideFirstCandidateInBar: Bool = false,
+    enableClipboardMonitor: Bool = true,
+    enablePasteBanner: Bool = true,
+    enableOTPExtraction: Bool = true,
+    clipboardMaxHistory: Int = 100,
+    enhancedToolbarItems: [EnhancedToolbarAction] = EnhancedToolbarAction.defaultItems
+  ) {
+    self.enableCSkinEngine = enableCSkinEngine
+    self.selectedSkinName = selectedSkinName.isEmpty ? "iOS26-T9" : selectedSkinName
+    self.importedSkinNames = importedSkinNames
+    self.keyboardHeightPortraitOffset = Self.clamp(keyboardHeightPortraitOffset, to: Self.portraitOffsetRange)
+    self.keyboardHeightLandscapeOffset = Self.clamp(keyboardHeightLandscapeOffset, to: Self.landscapeOffsetRange)
+    self.enableLiquidGlassTransparentBackground = enableLiquidGlassTransparentBackground
+    self.enableNextWordPrediction = enableNextWordPrediction
+    self.predictionMaxCandidates = Self.clamp(predictionMaxCandidates, to: Self.predictionMaxCandidatesRange)
+    self.enableSentenceGrammarPrediction = enableSentenceGrammarPrediction
+    self.inlinePreeditShowFirstCandidate = inlinePreeditShowFirstCandidate
+    self.hideFirstCandidateInBar = hideFirstCandidateInBar
+    self.enableClipboardMonitor = enableClipboardMonitor
+    self.enablePasteBanner = enablePasteBanner
+    self.enableOTPExtraction = enableOTPExtraction
+    self.clipboardMaxHistory = Self.clamp(clipboardMaxHistory, to: Self.clipboardMaxHistoryRange)
+    self.enhancedToolbarItems = enhancedToolbarItems
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let defaults = SmartInputSettings()
+    self.init(
+      enableCSkinEngine: try c.decodeIfPresent(Bool.self, forKey: .enableCSkinEngine) ?? defaults.enableCSkinEngine,
+      selectedSkinName: try c.decodeIfPresent(String.self, forKey: .selectedSkinName) ?? defaults.selectedSkinName,
+      importedSkinNames: try c.decodeIfPresent([String].self, forKey: .importedSkinNames) ?? defaults.importedSkinNames,
+      keyboardHeightPortraitOffset: try c.decodeIfPresent(Double.self, forKey: .keyboardHeightPortraitOffset) ?? defaults.keyboardHeightPortraitOffset,
+      keyboardHeightLandscapeOffset: try c.decodeIfPresent(Double.self, forKey: .keyboardHeightLandscapeOffset) ?? defaults.keyboardHeightLandscapeOffset,
+      enableLiquidGlassTransparentBackground: try c.decodeIfPresent(Bool.self, forKey: .enableLiquidGlassTransparentBackground) ?? defaults.enableLiquidGlassTransparentBackground,
+      enableNextWordPrediction: try c.decodeIfPresent(Bool.self, forKey: .enableNextWordPrediction) ?? defaults.enableNextWordPrediction,
+      predictionMaxCandidates: try c.decodeIfPresent(Int.self, forKey: .predictionMaxCandidates) ?? defaults.predictionMaxCandidates,
+      enableSentenceGrammarPrediction: try c.decodeIfPresent(Bool.self, forKey: .enableSentenceGrammarPrediction) ?? defaults.enableSentenceGrammarPrediction,
+      inlinePreeditShowFirstCandidate: try c.decodeIfPresent(Bool.self, forKey: .inlinePreeditShowFirstCandidate) ?? defaults.inlinePreeditShowFirstCandidate,
+      hideFirstCandidateInBar: try c.decodeIfPresent(Bool.self, forKey: .hideFirstCandidateInBar) ?? defaults.hideFirstCandidateInBar,
+      enableClipboardMonitor: try c.decodeIfPresent(Bool.self, forKey: .enableClipboardMonitor) ?? defaults.enableClipboardMonitor,
+      enablePasteBanner: try c.decodeIfPresent(Bool.self, forKey: .enablePasteBanner) ?? defaults.enablePasteBanner,
+      enableOTPExtraction: try c.decodeIfPresent(Bool.self, forKey: .enableOTPExtraction) ?? defaults.enableOTPExtraction,
+      clipboardMaxHistory: try c.decodeIfPresent(Int.self, forKey: .clipboardMaxHistory) ?? defaults.clipboardMaxHistory,
+      enhancedToolbarItems: try c.decodeIfPresent([EnhancedToolbarAction].self, forKey: .enhancedToolbarItems) ?? defaults.enhancedToolbarItems
+    )
+  }
+
+  /// Applies the one-tap iOS 26 T9 recommended preset while preserving user-imported skins.
+  public mutating func applyIOS26T9RecommendedPreset() {
+    enableCSkinEngine = true
+    selectedSkinName = "iOS26-T9"
+    enableLiquidGlassTransparentBackground = true
+    keyboardHeightPortraitOffset = 0
+    keyboardHeightLandscapeOffset = 0
+    enableNextWordPrediction = true
+    predictionMaxCandidates = 8
+    enableSentenceGrammarPrediction = true
+    inlinePreeditShowFirstCandidate = false
+    hideFirstCandidateInBar = false
+    enableClipboardMonitor = true
+    enablePasteBanner = true
+    enableOTPExtraction = true
+    clipboardMaxHistory = max(clipboardMaxHistory, 100)
+    if enhancedToolbarItems.isEmpty {
+      enhancedToolbarItems = EnhancedToolbarAction.defaultItems
+    }
+  }
+
+  /// Returns a fresh preset configured for the recommended iOS 26 T9 experience.
+  public static var ios26T9RecommendedPreset: SmartInputSettings {
+    var preset = SmartInputSettings()
+    preset.applyIOS26T9RecommendedPreset()
+    return preset
+  }
+
+  /// Returns a sanitized copy with all numeric bounds clamped cleanly.
+  public func clamped() -> SmartInputSettings {
+    SmartInputSettings(
+      enableCSkinEngine: enableCSkinEngine,
+      selectedSkinName: selectedSkinName,
+      importedSkinNames: importedSkinNames,
+      keyboardHeightPortraitOffset: keyboardHeightPortraitOffset,
+      keyboardHeightLandscapeOffset: keyboardHeightLandscapeOffset,
+      enableLiquidGlassTransparentBackground: enableLiquidGlassTransparentBackground,
+      enableNextWordPrediction: enableNextWordPrediction,
+      predictionMaxCandidates: predictionMaxCandidates,
+      enableSentenceGrammarPrediction: enableSentenceGrammarPrediction,
+      inlinePreeditShowFirstCandidate: inlinePreeditShowFirstCandidate,
+      hideFirstCandidateInBar: hideFirstCandidateInBar,
+      enableClipboardMonitor: enableClipboardMonitor,
+      enablePasteBanner: enablePasteBanner,
+      enableOTPExtraction: enableOTPExtraction,
+      clipboardMaxHistory: clipboardMaxHistory,
+      enhancedToolbarItems: enhancedToolbarItems
+    )
+  }
+
+  private static func clamp<T: Comparable>(_ value: T, to range: ClosedRange<T>) -> T {
+    min(max(value, range.lowerBound), range.upperBound)
+  }
+}
+
+public extension Notification.Name {
+  /// Posted on the main/current notification center whenever `SmartInputSettingsStore` saves changes.
+  static let smartInputSettingsDidChange = Notification.Name("smartinput.settings.didChange")
+}
+
+/// Persistence store for `SmartInputSettings` using separate `smartinput.*` keys in App Group `UserDefaults`.
+public final class SmartInputSettingsStore: @unchecked Sendable {
+  public enum Keys {
+    public static let prefix = "smartinput."
+    public static let enableCSkinEngine = "smartinput.enableCSkinEngine"
+    public static let selectedSkinName = "smartinput.selectedSkinName"
+    public static let importedSkinNames = "smartinput.importedSkinNames"
+    public static let keyboardHeightPortraitOffset = "smartinput.keyboardHeightPortraitOffset"
+    public static let keyboardHeightLandscapeOffset = "smartinput.keyboardHeightLandscapeOffset"
+    public static let enableLiquidGlassTransparentBackground = "smartinput.enableLiquidGlassTransparentBackground"
+    public static let enableNextWordPrediction = "smartinput.enableNextWordPrediction"
+    public static let predictionMaxCandidates = "smartinput.predictionMaxCandidates"
+    public static let enableSentenceGrammarPrediction = "smartinput.enableSentenceGrammarPrediction"
+    public static let inlinePreeditShowFirstCandidate = "smartinput.inlinePreeditShowFirstCandidate"
+    public static let hideFirstCandidateInBar = "smartinput.hideFirstCandidateInBar"
+    public static let enableClipboardMonitor = "smartinput.enableClipboardMonitor"
+    public static let enablePasteBanner = "smartinput.enablePasteBanner"
+    public static let enableOTPExtraction = "smartinput.enableOTPExtraction"
+    public static let clipboardMaxHistory = "smartinput.clipboardMaxHistory"
+    public static let enhancedToolbarItems = "smartinput.enhancedToolbarItems"
+
+    public static let allKeys: [String] = [
+      enableCSkinEngine,
+      selectedSkinName,
+      importedSkinNames,
+      keyboardHeightPortraitOffset,
+      keyboardHeightLandscapeOffset,
+      enableLiquidGlassTransparentBackground,
+      enableNextWordPrediction,
+      predictionMaxCandidates,
+      enableSentenceGrammarPrediction,
+      inlinePreeditShowFirstCandidate,
+      hideFirstCandidateInBar,
+      enableClipboardMonitor,
+      enablePasteBanner,
+      enableOTPExtraction,
+      clipboardMaxHistory,
+      enhancedToolbarItems,
+    ]
+  }
+
+  public static let shared = SmartInputSettingsStore()
+
+  private let lock = NSLock()
+  private let userDefaults: UserDefaults
+
+  public init(userDefaults: UserDefaults = AppGroupResolver.shared.sharedUserDefaults()) {
+    self.userDefaults = userDefaults
+  }
+
+  /// Loads current settings from `UserDefaults`, applying safe defaults for any unset keys.
+  public func load() -> SmartInputSettings {
+    lock.lock()
+    defer { lock.unlock() }
+
+    let defaults = SmartInputSettings()
+
+    let enableCSkinEngine = bool(forKey: Keys.enableCSkinEngine, default: defaults.enableCSkinEngine)
+    let selectedSkinName = userDefaults.string(forKey: Keys.selectedSkinName) ?? defaults.selectedSkinName
+    let importedSkinNames = userDefaults.stringArray(forKey: Keys.importedSkinNames) ?? defaults.importedSkinNames
+    let portraitOffset = double(forKey: Keys.keyboardHeightPortraitOffset, default: defaults.keyboardHeightPortraitOffset)
+    let landscapeOffset = double(forKey: Keys.keyboardHeightLandscapeOffset, default: defaults.keyboardHeightLandscapeOffset)
+    let liquidGlass = bool(
+      forKey: Keys.enableLiquidGlassTransparentBackground,
+      default: defaults.enableLiquidGlassTransparentBackground
+    )
+    let nextWordPrediction = bool(forKey: Keys.enableNextWordPrediction, default: defaults.enableNextWordPrediction)
+    let predictionMax = int(forKey: Keys.predictionMaxCandidates, default: defaults.predictionMaxCandidates)
+    let sentenceGrammar = bool(
+      forKey: Keys.enableSentenceGrammarPrediction,
+      default: defaults.enableSentenceGrammarPrediction
+    )
+    let inlineFirst = bool(
+      forKey: Keys.inlinePreeditShowFirstCandidate,
+      default: defaults.inlinePreeditShowFirstCandidate
+    )
+    let hideFirst = bool(forKey: Keys.hideFirstCandidateInBar, default: defaults.hideFirstCandidateInBar)
+    let clipboardMonitor = bool(forKey: Keys.enableClipboardMonitor, default: defaults.enableClipboardMonitor)
+    let pasteBanner = bool(forKey: Keys.enablePasteBanner, default: defaults.enablePasteBanner)
+    let otpExtraction = bool(forKey: Keys.enableOTPExtraction, default: defaults.enableOTPExtraction)
+    let clipboardMax = int(forKey: Keys.clipboardMaxHistory, default: defaults.clipboardMaxHistory)
+
+    let toolbarItems: [EnhancedToolbarAction]
+    if let rawItems = userDefaults.stringArray(forKey: Keys.enhancedToolbarItems) {
+      toolbarItems = rawItems.compactMap { EnhancedToolbarAction(rawValue: $0) }
+    } else {
+      toolbarItems = defaults.enhancedToolbarItems
+    }
+
+    return SmartInputSettings(
+      enableCSkinEngine: enableCSkinEngine,
+      selectedSkinName: selectedSkinName,
+      importedSkinNames: importedSkinNames,
+      keyboardHeightPortraitOffset: portraitOffset,
+      keyboardHeightLandscapeOffset: landscapeOffset,
+      enableLiquidGlassTransparentBackground: liquidGlass,
+      enableNextWordPrediction: nextWordPrediction,
+      predictionMaxCandidates: predictionMax,
+      enableSentenceGrammarPrediction: sentenceGrammar,
+      inlinePreeditShowFirstCandidate: inlineFirst,
+      hideFirstCandidateInBar: hideFirst,
+      enableClipboardMonitor: clipboardMonitor,
+      enablePasteBanner: pasteBanner,
+      enableOTPExtraction: otpExtraction,
+      clipboardMaxHistory: clipboardMax,
+      enhancedToolbarItems: toolbarItems
+    )
+  }
+
+  /// Persists all settings under `smartinput.*` keys and posts `.smartInputSettingsDidChange`.
+  public func save(_ settings: SmartInputSettings) {
+    let clean = settings.clamped()
+
+    lock.lock()
+    userDefaults.set(clean.enableCSkinEngine, forKey: Keys.enableCSkinEngine)
+    userDefaults.set(clean.selectedSkinName, forKey: Keys.selectedSkinName)
+    userDefaults.set(clean.importedSkinNames, forKey: Keys.importedSkinNames)
+    userDefaults.set(clean.keyboardHeightPortraitOffset, forKey: Keys.keyboardHeightPortraitOffset)
+    userDefaults.set(clean.keyboardHeightLandscapeOffset, forKey: Keys.keyboardHeightLandscapeOffset)
+    userDefaults.set(clean.enableLiquidGlassTransparentBackground, forKey: Keys.enableLiquidGlassTransparentBackground)
+    userDefaults.set(clean.enableNextWordPrediction, forKey: Keys.enableNextWordPrediction)
+    userDefaults.set(clean.predictionMaxCandidates, forKey: Keys.predictionMaxCandidates)
+    userDefaults.set(clean.enableSentenceGrammarPrediction, forKey: Keys.enableSentenceGrammarPrediction)
+    userDefaults.set(clean.inlinePreeditShowFirstCandidate, forKey: Keys.inlinePreeditShowFirstCandidate)
+    userDefaults.set(clean.hideFirstCandidateInBar, forKey: Keys.hideFirstCandidateInBar)
+    userDefaults.set(clean.enableClipboardMonitor, forKey: Keys.enableClipboardMonitor)
+    userDefaults.set(clean.enablePasteBanner, forKey: Keys.enablePasteBanner)
+    userDefaults.set(clean.enableOTPExtraction, forKey: Keys.enableOTPExtraction)
+    userDefaults.set(clean.clipboardMaxHistory, forKey: Keys.clipboardMaxHistory)
+    userDefaults.set(clean.enhancedToolbarItems.map(\.rawValue), forKey: Keys.enhancedToolbarItems)
+    lock.unlock()
+
+    NotificationCenter.default.post(name: .smartInputSettingsDidChange, object: self)
+  }
+
+  /// Atomically loads, mutates, and saves settings.
+  @discardableResult
+  public func update(_ mutate: (inout SmartInputSettings) -> Void) -> SmartInputSettings {
+    var current = load()
+    mutate(&current)
+    let clean = current.clamped()
+    save(clean)
+    return clean
+  }
+
+  /// Removes all `smartinput.*` keys, returning to default values without touching any non-`smartinput.*` keys.
+  public func resetToDefaults() {
+    lock.lock()
+    for key in Keys.allKeys {
+      userDefaults.removeObject(forKey: key)
+    }
+    lock.unlock()
+
+    NotificationCenter.default.post(name: .smartInputSettingsDidChange, object: self)
+  }
+
+  // MARK: - Private Typed Readers
+
+  private func bool(forKey key: String, default defaultValue: Bool) -> Bool {
+    guard userDefaults.object(forKey: key) != nil else { return defaultValue }
+    return userDefaults.bool(forKey: key)
+  }
+
+  private func int(forKey key: String, default defaultValue: Int) -> Int {
+    guard userDefaults.object(forKey: key) != nil else { return defaultValue }
+    return userDefaults.integer(forKey: key)
+  }
+
+  private func double(forKey key: String, default defaultValue: Double) -> Double {
+    guard userDefaults.object(forKey: key) != nil else { return defaultValue }
+    return userDefaults.double(forKey: key)
+  }
+}

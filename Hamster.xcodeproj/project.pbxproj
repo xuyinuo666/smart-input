@@ -22,6 +22,7 @@
 		C09F6AF72A07FB3900F2EF18 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C02435932A0490220080CFB4 /* Assets.xcassets */; };
 		C0A602B32A185D88000DC924 /* HamsterKeyboardInputViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C000CA9D296EA72600EC5323 /* HamsterKeyboardInputViewController.swift */; };
 		C0C7EAEC29E5A236008D4EE1 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0C7EAEF29E5A236008D4EE1 /* InfoPlist.strings */; };
+		A1B2C3D42D00000500AA0005 /* SmartInput in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42D00000400AA0004 /* SmartInput */; };
 		C0D672B429F1E0E7002D0439 /* SharedSupport.zip in Copy Rime SharedSupport */ = {isa = PBXBuildFile; fileRef = C0D672B329F1E066002D0439 /* SharedSupport.zip */; };
 		C0D856CC2B026FF6003DB275 /* wanxiang-mini.zip in Copy Rime SharedSupport */ = {isa = PBXBuildFile; fileRef = C0D856CA2B026FDA003DB275 /* wanxiang-mini.zip */; };
 		C0DA3F422AFB5AE9003E74DA /* RimeDeployBackgroundIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DA3F412AFB5AE9003E74DA /* RimeDeployBackgroundIntent.swift */; };
@@ -66,6 +67,10 @@
 /* Begin PBXFileReference section */
 		C000CA9D296EA72600EC5323 /* HamsterKeyboardInputViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HamsterKeyboardInputViewController.swift; sourceTree = "<group>"; };
 		C00749622ABAD48C00C5CD0A /* HamsterFileServer */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = HamsterFileServer; path = Packages/HamsterFileServer; sourceTree = "<group>"; };
+		A1B2C3D42D00000100AA0001 /* HamsterSkinEngine */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = HamsterSkinEngine; path = Packages/HamsterSkinEngine; sourceTree = "<group>"; };
+		A1B2C3D42D00000200AA0002 /* HamsterPanels */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = HamsterPanels; path = Packages/HamsterPanels; sourceTree = "<group>"; };
+		A1B2C3D42D00000300AA0003 /* HamsterPrediction */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = HamsterPrediction; path = Packages/HamsterPrediction; sourceTree = "<group>"; };
+		A1B2C3D42D00000400AA0004 /* SmartInput */ = {isa = PBXFileReference; lastKnownFileType = folder; path = SmartInput; sourceTree = "<group>"; };
 		C00E006C2A1B6AFD00180F81 /* zh */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = zh; path = zh.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C01396F92AB499CA0043674A /* RimeSyncIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RimeSyncIntent.swift; sourceTree = "<group>"; };
 		C01396FA2AB499CA0043674A /* RimeDeployIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RimeDeployIntent.swift; sourceTree = "<group>"; };
@@ -198,6 +203,7 @@
 			isa = PBXGroup;
 			children = (
 				C0D671B029F16D76002D0439 /* SharedSupport */,
+				A1B2C3D42D00000400AA0004 /* SmartInput */,
 				C0C7EAEF29E5A236008D4EE1 /* InfoPlist.strings */,
 			);
 			path = Resources;
@@ -212,6 +218,9 @@
 				C08387F12A55897700EA8082 /* RimeKit */,
 				C0C8B57E2A823BBF009972C1 /* HamsterKeyboardKit */,
 				C00749622ABAD48C00C5CD0A /* HamsterFileServer */,
+				A1B2C3D42D00000100AA0001 /* HamsterSkinEngine */,
+				A1B2C3D42D00000200AA0002 /* HamsterPanels */,
+				A1B2C3D42D00000300AA0003 /* HamsterPrediction */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -344,6 +353,7 @@
 				C03319E22A2E1BEA00CE4950 /* LaunchScreen.storyboard in Resources */,
 				C02435B42A0490230080CFB4 /* Assets.xcassets in Resources */,
 				C0C7EAEC29E5A236008D4EE1 /* InfoPlist.strings in Resources */,
+				A1B2C3D42D00000500AA0005 /* SmartInput in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

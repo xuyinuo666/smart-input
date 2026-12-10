@@ -108,14 +108,19 @@ jobs:
             \( -name "_CodeSignature" -o -name "embedded.mobileprovision" -o -name "SC_Info" \) \
             -exec rm -rf {} +
 
-          # Verify clean structure
+          # Verify clean structure & bundled SmartInput resources (bundled once in Hamster.app, not duplicated in .appex)
           test -z "$(find build/ipa/Payload/Hamster.app \( -name '_CodeSignature' -o -name 'embedded.mobileprovision' \))"
+          test -f build/ipa/Payload/Hamster.app/SmartInput/Skins/iOS26-T9.cskin
+          test -f build/ipa/Payload/Hamster.app/SmartInput/Prediction/predict.sqlite
+          test -f build/ipa/Payload/Hamster.app/SmartInput/RimePatches/ios_t9_punct.lua
+          test -f build/ipa/Payload/Hamster.app/SmartInput/RimePatches/t9.custom.yaml
+          test ! -d build/ipa/Payload/Hamster.app/PlugIns/HamsterKeyboard.appex/SmartInput
           echo "=== Inspecting built binaries, plists & bundled resources ==="
           file build/ipa/Payload/Hamster.app/Hamster
           file build/ipa/Payload/Hamster.app/PlugIns/HamsterKeyboard.appex/HamsterKeyboard
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" build/ipa/Payload/Hamster.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" build/ipa/Payload/Hamster.app/PlugIns/HamsterKeyboard.appex/Info.plist
-          find build/ipa/Payload/Hamster.app -maxdepth 3 \( -name "*.zip" -o -name "*.appex" \) -print
+          find build/ipa/Payload/Hamster.app -maxdepth 4 \( -name "*.zip" -o -name "*.appex" -o -name "*.cskin" -o -name "*.sqlite" -o -name "*.lua" \) -print
 
           (cd build/ipa && zip -qry ../SmartInput-unsigned.ipa Payload)
           ls -lh build/SmartInput-unsigned.ipa

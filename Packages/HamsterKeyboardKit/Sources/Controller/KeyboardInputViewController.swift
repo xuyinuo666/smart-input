@@ -45,11 +45,16 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     setupCombineRIMEInput()
   }
 
+  /// Additive SmartInput coordinator (CSkin engine, clipboard/OTP, offline next-word prediction,
+  /// inline preedit, emoji/kaomoji panels, and memory-warning cleanup).
+  public lazy var smartInputCoordinator: SmartInputKeyboardCoordinator = SmartInputKeyboardCoordinator(controller: self)
+
   override open func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     setupRIME()
     viewWillSetupKeyboard()
     viewWillSyncWithContext()
+    smartInputCoordinator.handleViewWillAppear()
 
     // fix: 屏幕边缘按键触摸延迟
     // https://stackoverflow.com/questions/39813245/touchesbeganwithevent-is-delayed-at-left-edge-of-screen
@@ -79,10 +84,10 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   }
 
   /// 内存回收
-//  override open func didReceiveMemoryWarning() {
-//    shutdownRIME()
-//    setupRIME()
-//  }
+  override open func didReceiveMemoryWarning() {
+    super.didReceiveMemoryWarning()
+    smartInputCoordinator.handleMemoryWarning()
+  }
 
   // MARK: - Keyboard View Controller Lifecycle
 
@@ -99,13 +104,20 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
    */
 
   open func viewWillSetupKeyboard() {
+    if smartInputCoordinator.setupKeyboardIfCSkinEnabled(in: view) {
+      return
+    }
+
+    view.subviews.forEach { $0.removeFromSuperview() }
+
     let keyboardRootView = KeyboardRootView(
       keyboardLayoutProvider: keyboardLayoutProvider,
       appearance: keyboardAppearance,
       actionHandler: keyboardActionHandler,
       keyboardContext: keyboardContext,
       calloutContext: calloutContext,
-      rimeContext: rimeContext
+      rimeContext: rimeContext,
+      smartInputCoordinator: smartInputCoordinator
     )
 
     // 设置键盘的View
@@ -117,6 +129,8 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
       keyboardRootView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       keyboardRootView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
     ])
+
+    smartInputCoordinator.applyOriginalKeyboardHeightOffsetIfNeeded(in: view)
   }
 
   deinit {
@@ -139,6 +153,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   open func viewWillSyncWithContext() {
     keyboardContext.sync(with: self)
     keyboardTextContext.sync(with: self)
+    smartInputCoordinator.handleContextSync()
   }
 
   // MARK: - Combine
@@ -459,6 +474,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     if !self.textDocumentProxy.hasText {
       self.rimeContext.reset()
     }
+    smartInputCoordinator.handleTextDidChange()
   }
 
   // MARK: - Implementations KeyboardController
@@ -504,6 +520,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   }
 
   open func insertSymbol(_ symbol: Symbol) {
+    smartInputCoordinator.clearPredictions()
     // 检测是否需要顶字上屏
     if !rimeContext.userInputKey.isEmpty {
       // 内嵌模式需要先清空
@@ -533,6 +550,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
   }
 
   open func insertText(_ text: String) {
+    smartInputCoordinator.clearPredictions()
     if keyboardContext.keyboardType.isAlphabetic {
       textDocumentProxy.insertText(text)
       return
@@ -894,11 +912,16 @@ private extension KeyboardInputViewController {
             commitText = commitText.replaceT9pinyin
           }
 
+          let previousContextBeforeCommit = self.textDocumentProxy.documentContextBeforeInput
           self.textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
 
           // 写入 userInputKey
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.001) {
             self.insertTextPatch(commitText)
+            self.smartInputCoordinator.handlePostCommitPrediction(
+              committedText: commitText,
+              previousContextBeforeCommit: previousContextBeforeCommit
+            )
           }
         }
 
@@ -907,12 +930,17 @@ private extension KeyboardInputViewController {
 
         // 写入 userInputKey
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.001) {
+          let rawPreedit: String
           if self.keyboardContext.keyboardType.isChineseNineGrid {
-            let t9UserInputKey = self.rimeContext.t9UserInputKey
-            self.textDocumentProxy.setMarkedText(t9UserInputKey, selectedRange: NSMakeRange(t9UserInputKey.utf8.count, 0))
-            return
+            rawPreedit = self.rimeContext.t9UserInputKey
+          } else {
+            rawPreedit = inputText
           }
-          self.textDocumentProxy.setMarkedText(inputText, selectedRange: NSMakeRange(inputText.utf8.count, 0))
+          let markedText = self.smartInputCoordinator.resolveInlinePreeditText(
+            rawPreedit: rawPreedit,
+            candidates: self.rimeContext.suggestions
+          )
+          self.textDocumentProxy.setMarkedText(markedText, selectedRange: NSMakeRange(markedText.utf16.count, 0))
         }
       }
       .store(in: &cancellables)

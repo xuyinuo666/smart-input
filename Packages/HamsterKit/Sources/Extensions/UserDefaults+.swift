@@ -6,13 +6,14 @@
 //
 
 import Foundation
+import HamsterPanelsCore
 import OSLog
 import Yams
 
 /// UserDefault 扩展
 public extension UserDefaults {
-  /// AppGroup 共享 UserDefaults
-  static let hamster = UserDefaults(suiteName: HamsterConstants.appGroupName)!
+  /// AppGroup 共享 UserDefaults（动态解析，无 AppGroup 权限时安全回退 `.standard`）
+  static let hamster: UserDefaults = AppGroupResolver.shared.sharedUserDefaults()
 
   // MARK: - 仓输入法 1.0 版本相关参数
 

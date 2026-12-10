@@ -20,6 +20,9 @@ public enum SettingsSubView: String {
   
   /// 键盘设置页面
   case keyboardSettings
+
+  /// SmartInput 增强设置页面
+  case smartInput
   
   /// 键盘配色页面
   case colorSchema

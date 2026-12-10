@@ -8,6 +8,8 @@
 import Foundation
 import HamsterKeyboardKit
 import HamsterKit
+import HamsterPanelsCore
+import HamsterPanelsUI
 import OSLog
 import UIKit
 
@@ -49,6 +51,10 @@ open class HamsterAppDependencyContainer {
   public lazy var keyboardSettingsViewModel: KeyboardSettingsViewModel = {
     let vm = KeyboardSettingsViewModel()
     return vm
+  }()
+
+  public lazy var smartInputSettingsBridge: SmartInputSettingsBridge = {
+    SmartInputSettingsBridge(rimeViewModel: rimeViewModel)
   }()
 
   /// 应用配置
@@ -285,6 +291,11 @@ extension HamsterAppDependencyContainer: SubViewControllerFactory {
   public func makeSettingsViewController() -> SettingsViewController {
     let settingViewController = SettingsViewController(settingsViewModel: settingsViewModel, rimeViewModel: rimeViewModel, backupViewModel: backupViewModel)
     return settingViewController
+  }
+
+  func makeSmartInputSettingsViewController() -> SmartInputSettingsViewController {
+    smartInputSettingsBridge.ensureBundledSkinsInstalled()
+    return SmartInputSettingsViewController(delegate: smartInputSettingsBridge)
   }
 
   func makeInputSchemaViewController() -> InputSchemaViewController {

@@ -22,9 +22,17 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISceneDelegate {
       window.makeKeyAndVisible()
     }
 
-    /// 外部导入 zip 文件
+    /// 外部导入 zip / cskin 文件
     if let url = connectionOptions.urlContexts.first?.url {
-      if url.pathExtension.lowercased() == "zip" {
+      let ext = url.pathExtension.lowercased()
+      if ext == "cskin" {
+        Task {
+          HamsterAppDependencyContainer.shared.mainViewModel.navigation(.smartInput)
+          await SmartInputSettingsBridge.importExternalCSkinFile(at: url)
+        }
+        return
+      }
+      if ext == "zip" {
         Task {
           HamsterAppDependencyContainer.shared.mainViewModel.navigationToInputSchema()
           await HamsterAppDependencyContainer.shared.inputSchemaViewModel.importZipFile(fileURL: url)
@@ -61,9 +69,17 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISceneDelegate {
       window.makeKeyAndVisible()
     }
 
-    /// 外部导入 zip 文件
+    /// 外部导入 zip / cskin 文件
     if let url = URLContexts.first?.url {
-      if url.pathExtension.lowercased() == "zip" {
+      let ext = url.pathExtension.lowercased()
+      if ext == "cskin" {
+        Task {
+          HamsterAppDependencyContainer.shared.mainViewModel.navigation(.smartInput)
+          await SmartInputSettingsBridge.importExternalCSkinFile(at: url)
+        }
+        return
+      }
+      if ext == "zip" {
         Task {
           HamsterAppDependencyContainer.shared.mainViewModel.navigationToInputSchema()
           await HamsterAppDependencyContainer.shared.inputSchemaViewModel.importZipFile(fileURL: url)

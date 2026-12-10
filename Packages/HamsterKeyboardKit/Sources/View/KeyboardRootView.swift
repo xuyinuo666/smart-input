@@ -7,6 +7,8 @@
 
 import Combine
 import HamsterKit
+import HamsterPanelsCore
+import HamsterPanelsUI
 import HamsterUIKit
 import OSLog
 import UIKit
@@ -29,6 +31,7 @@ class KeyboardRootView: NibLessView {
   private var inputCalloutContext: InputCalloutContext
   private var keyboardContext: KeyboardContext
   private var rimeContext: RimeContext
+  private weak var smartInputCoordinator: SmartInputKeyboardCoordinator?
 
   private var subscriptions = Set<AnyCancellable>()
 
@@ -134,19 +137,36 @@ class KeyboardRootView: NibLessView {
     return view
   }
 
-  /// emoji键盘
+  /// emoji键盘（独立 Emoji 面板，替换原占位红框）
   /// 注意：计算属性
   private var emojisKeyboardView: UIView {
-    // TODO:
-    let view = UIView()
-    view.backgroundColor = .red
-    view.translatesAutoresizingMaskIntoConstraints = false
-    return view
+    let panel = EmojiPanelView(catalog: .shared, theme: PanelTheme(isTransparentBackground: false))
+    panel.translatesAutoresizingMaskIntoConstraints = false
+    panel.onInsertEmoji = { [weak self] emoji in
+      guard let self = self else { return }
+      self.smartInputCoordinator?.clearPredictions()
+      self.actionHandler.handle(.press, on: .character(""))
+      self.keyboardContext.textDocumentProxy.insertText(emoji)
+    }
+    panel.onBackspace = { [weak self] in
+      self?.actionHandler.handle(.release, on: .backspace)
+    }
+    panel.onDismiss = { [weak self] in
+      guard let self = self else { return }
+      self.keyboardContext.setKeyboardType(self.keyboardContext.returnKeyboardType())
+    }
+    return panel
   }
 
   /// 工具栏
   private lazy var toolbarView: UIView = {
-    let view = KeyboardToolbarView(appearance: appearance, actionHandler: actionHandler, keyboardContext: keyboardContext, rimeContext: rimeContext)
+    let view = KeyboardToolbarView(
+      appearance: appearance,
+      actionHandler: actionHandler,
+      keyboardContext: keyboardContext,
+      rimeContext: rimeContext,
+      smartInputCoordinator: smartInputCoordinator
+    )
     view.translatesAutoresizingMaskIntoConstraints = false
     return view
   }()
@@ -184,7 +204,8 @@ class KeyboardRootView: NibLessView {
     actionHandler: KeyboardActionHandler,
     keyboardContext: KeyboardContext,
     calloutContext: KeyboardCalloutContext?,
-    rimeContext: RimeContext
+    rimeContext: RimeContext,
+    smartInputCoordinator: SmartInputKeyboardCoordinator? = nil
   ) {
     self.keyboardLayoutProvider = keyboardLayoutProvider
     self.layoutConfig = .standard(for: keyboardContext)
@@ -195,6 +216,7 @@ class KeyboardRootView: NibLessView {
     self.actionCalloutContext = calloutContext?.action ?? .disabled
     self.inputCalloutContext = calloutContext?.input ?? .disabled
     self.rimeContext = rimeContext
+    self.smartInputCoordinator = smartInputCoordinator
     self.candidateViewState = keyboardContext.candidatesViewState
     self.currentKeyboardType = keyboardContext.keyboardType
     self.interfaceOrientation = keyboardContext.interfaceOrientation

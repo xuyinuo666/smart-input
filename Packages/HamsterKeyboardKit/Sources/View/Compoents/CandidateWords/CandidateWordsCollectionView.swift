@@ -7,6 +7,8 @@
 
 import Combine
 import HamsterKit
+import HamsterPanelsCore
+import HamsterPredictionCore
 import OSLog
 import UIKit
 
@@ -37,6 +39,20 @@ public class CandidateWordsCollectionView: UICollectionView {
 
   /// 当前用户输入，用来判断滚动候选栏是否滚动到首个首选字
   var currentUserInputKey: String = ""
+
+  /// 根据 SmartInput 候选栏隐藏首选词设置计算当前展示列表及点击索引映射
+  private var processedPreeditState: ProcessedPreeditState<CandidateSuggestion> {
+    let smartSettings = SmartInputSettingsStore.shared.load()
+    let processor = InlinePreeditProcessor(
+      preeditDisplayMode: smartSettings.inlinePreeditShowFirstCandidate ? .firstCandidate : .rawPreedit,
+      hideFirstCandidateInBar: smartSettings.hideFirstCandidateInBar,
+      keepSingleCandidateVisible: true
+    )
+    return processor.process(
+      rawPreedit: rimeContext.userInputKey,
+      candidates: rimeContext.suggestions
+    ) { $0.text }
+  }
 
   init(
     style: CandidateBarStyle,
@@ -155,7 +171,7 @@ public class CandidateWordsCollectionView: UICollectionView {
 
 extension CandidateWordsCollectionView: UICollectionViewDataSource {
   public func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-    rimeContext.suggestions.count
+    processedPreeditState.displayedCandidates.count
   }
 
   public func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
@@ -163,8 +179,9 @@ extension CandidateWordsCollectionView: UICollectionViewDataSource {
     let showIndex = toolbarConfig?.displayIndexOfCandidateWord
     let showComment = toolbarConfig?.displayCommentOfCandidateWord
     let cell = collectionView.dequeueReusableCell(withReuseIdentifier: CandidateWordCell.identifier, for: indexPath)
-    if let cell = cell as? CandidateWordCell, indexPath.item < rimeContext.suggestions.count {
-      let candidate = rimeContext.suggestions[indexPath.item]
+    let displayed = processedPreeditState.displayedCandidates
+    if let cell = cell as? CandidateWordCell, indexPath.item < displayed.count {
+      let candidate = displayed[indexPath.item]
       cell.updateWithCandidateSuggestion(candidate, style: style, showIndex: showIndex, showComment: showComment)
     }
     return cell
@@ -184,7 +201,7 @@ extension CandidateWordsCollectionView: UICollectionViewDelegate {
 //    }
 //  }
   public func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
-    if indexPath.item + 1 >= rimeContext.suggestions.count {
+    if indexPath.item + 1 >= processedPreeditState.displayedCandidates.count {
       rimeContext.nextPage()
     }
   }
@@ -193,7 +210,9 @@ extension CandidateWordsCollectionView: UICollectionViewDelegate {
     guard let _ = collectionView.cellForItem(at: indexPath) else { return }
     // 用于触发反馈
     actionHandler.handle(.press, on: .character(""))
-    self.rimeContext.selectCandidate(index: indexPath.item)
+    if let rimeIndex = processedPreeditState.rimeCandidateIndex(forDisplayIndex: indexPath.item) {
+      self.rimeContext.selectCandidate(index: rimeIndex)
+    }
   }
 
   public func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {
@@ -236,8 +255,9 @@ extension CandidateWordsCollectionView: UICollectionViewDelegateFlowLayout {
     let heightOfCodingArea: CGFloat = keyboardContext.enableEmbeddedInputMode ? 0 : keyboardContext.heightOfCodingArea
     let heightOfToolbar: CGFloat = keyboardContext.heightOfToolbar - heightOfCodingArea - 6
 
-    guard indexPath.item < rimeContext.suggestions.count else { return .zero }
-    let candidate = rimeContext.suggestions[indexPath.item]
+    let displayed = processedPreeditState.displayedCandidates
+    guard indexPath.item < displayed.count else { return .zero }
+    let candidate = displayed[indexPath.item]
     let toolbarConfig = keyboardContext.hamsterConfiguration?.toolbar
     let showComment = toolbarConfig?.displayCommentOfCandidateWord ?? false
     let showIndex = toolbarConfig?.displayIndexOfCandidateWord ?? false

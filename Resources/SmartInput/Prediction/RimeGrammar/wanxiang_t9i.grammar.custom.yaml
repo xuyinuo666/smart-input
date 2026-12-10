@@ -1,0 +1,19 @@
+# Rime/wanxiang_t9i.custom.yaml (or wanxiang_t9.custom.yaml) for full amzxyz/rime-wanxiang T9 schemas
+patch:
+  # BEGIN SMARTINPUT_GRAMMAR_MANAGED
+  grammar:
+    language: wanxiang-lts-zh-hans
+    collocation_max_length: 6
+    collocation_min_length: 2
+    collocation_penalty: -14
+    non_collocation_penalty: -6
+    weak_collocation_penalty: -100
+    rear_penalty: -18
+  translator/enable_completion: true
+  translator/enable_sentence: true
+  translator/enable_user_dict: true
+  translator/core_word_length: 4
+  translator/max_word_length: 7
+  translator/contextual_suggestions: false
+  translator/max_homophones: 8
+  # END SMARTINPUT_GRAMMAR_MANAGED
