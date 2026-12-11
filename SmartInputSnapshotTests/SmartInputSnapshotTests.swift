@@ -64,6 +64,13 @@ final class SmartInputSnapshotTests: XCTestCase {
       "iOS26-T9.cskin must also be bundled directly inside HamsterKeyboard.appex for zero-Full-Access reliability"
     )
 
+    let appexUnpackedConfigURL = Bundle.main.bundleURL
+      .appendingPathComponent("PlugIns/HamsterKeyboard.appex/BundledSkins/iOS原生九键/config.yaml")
+    XCTAssertTrue(
+      FileManager.default.fileExists(atPath: appexUnpackedConfigURL.path),
+      "Unpacked BundledSkins/iOS原生九键/config.yaml must exist inside HamsterKeyboard.appex for zero-IO read-only loading"
+    )
+
     // 2. Verify CSkinManager.loadOrInstallSkin recovers when primary storage is read-only
     let tempBase = FileManager.default.temporaryDirectory
       .appendingPathComponent("cskin-readonly-test-\(UUID().uuidString)", isDirectory: true)
@@ -93,7 +100,7 @@ final class SmartInputSnapshotTests: XCTestCase {
     store.save(SmartInputSettings(enableCSkinEngine: false, selectedSkinName: "iOS26-T9"))
     XCTAssertFalse(store.load().enableCSkinEngine, "Precondition: simulated legacy persisted false")
 
-    UserDefaults.standard.removeObject(forKey: "smartinput.migration.ios26T9DefaultV2")
+    UserDefaults.standard.removeObject(forKey: "smartinput.migration.ios26T9DefaultV3")
     UserDefaults.standard.removeObject(forKey: "smartinput.local.enableCSkinEngine")
 
     let controller = KeyboardInputViewController()
@@ -500,6 +507,51 @@ final class SmartInputSnapshotTests: XCTestCase {
     attachment.name = fileName
     attachment.lifetime = .keepAlways
     add(attachment)
+  }
+
+  // MARK: - Test 7: Inline Typing 'ni h' (Top Horizontal Pinyin Strip, Zero Extra Preedit Gap)
+
+  func test07_IOS26T9InlineTypingNiHMatchesNativeImage2() throws {
+    let pkg = try loadBundledIOS26T9Skin()
+    let skinView = CSkinKeyboardRootView(frame: CGRect(x: 0, y: 0, width: Self.iPhoneProMaxWidth, height: 304))
+    skinView.inlineInputMode = true
+    skinView.hideFirstCandidate = false
+    skinView.showCandidateComments = false
+
+    XCTAssertTrue(
+      skinView.load(skin: pkg, keyboardType: "pinyin", appearance: .light, device: .phone, orientation: .portrait)
+    )
+    skinView.updateRuntimeContext(
+      CSkinRuntimeContext(
+        isPreediting: true,
+        keyboardCase: .lowercased,
+        hasText: true,
+        enablesReturnKeyAutomatically: false,
+        returnKeyTypeRawValue: UIReturnKeyType.send.rawValue,
+        rimeSchemaId: "t9",
+        rimeSchemaName: "中文九键",
+        rimePreedit: "ni h",
+        rimeFirstCandidate: "你好"
+      )
+    )
+    let words = ["你好", "你会", "你还", "你和", "你很", "你个", "你们"]
+    let items = words.enumerated().map { idx, w in
+      CSkinCandidateItem(index: idx, text: w, comment: nil, label: "\(idx + 1)", isPreferred: idx == 0, isPrediction: false)
+    }
+    skinView.updateCandidates(items, t9PinyinSyllables: ["ni", "mi", "n", "m"], preeditText: "ni h", isComposing: true)
+
+    _ = layoutAndPump(view: skinView, dark: false, targetWidth: Self.iPhoneProMaxWidth, targetHeight: skinView.preferredTotalHeight)
+    XCTAssertEqual(skinView.preeditBarView?.frame.height ?? 0, 0, accuracy: 0.5, "Inline mode must not add extra blank preedit row above top pinyin strip")
+    let pinyinStrip = try XCTUnwrap(skinView.activeT9PinyinStripView)
+    XCTAssertFalse(pinyinStrip.isHidden)
+    XCTAssertLessThan(pinyinStrip.frame.minY, 4.0, "Top horizontal pinyin strip (ni mi n m) must sit directly at the top of the keyboard")
+
+    renderAndSave(
+      keyboardView: skinView,
+      dark: false,
+      title: "ni h",
+      fileName: "07_ios26_t9_inline_ni_h_native_match.png"
+    )
   }
 
   private func findFirstSubview<T: UIView>(ofType type: T.Type, in view: UIView) -> T? {

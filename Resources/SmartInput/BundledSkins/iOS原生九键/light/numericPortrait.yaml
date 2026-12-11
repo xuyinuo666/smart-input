@@ -1,0 +1,825 @@
+# iOS 26 Native T9 Skin for Yuanshu / Hamster
+preeditHeight: 24
+toolbarHeight: 84
+keyboardHeight: 220
+
+_palette:
+  keyboardBg: &keyboardBg '#D0D3DB01'
+  dividerColor: &dividerColor '#0000000A'
+  charKeyBg: &charKeyBg '#FFFFFF'
+  charKeyHighlight: &charKeyHighlight '#E2E4E9'
+  charKeyLowerEdge: &charKeyLowerEdge '#00000000'
+  funcKeyBg: &funcKeyBg '#FFFFFF'
+  funcKeyHighlight: &funcKeyHighlight '#E2E4E9'
+  funcKeyLowerEdge: &funcKeyLowerEdge '#00000000'
+  accentKeyBg: &accentKeyBg '#007AFF'
+  accentKeyHighlight: &accentKeyHighlight '#0062CC'
+  accentKeyLowerEdge: &accentKeyLowerEdge '#00000000'
+  disabledKeyBg: &disabledKeyBg '#C5C6CA'
+  disabledKeyLowerEdge: &disabledKeyLowerEdge '#00000000'
+  textPrimary: &textPrimary '#000000'
+  textAccent: &textAccent '#FFFFFF'
+  textMuted: &textMuted '#5A606B'
+  textDisabled: &textDisabled '#7F838C'
+  preferredPillBg: &preferredPillBg '#F7F8FA'
+  pinyinHighlightBg: &pinyinHighlightBg '#00000018'
+  separatorColor: &separatorColor '#0000001C'
+  hintPanelBg: &hintPanelBg '#FFFFFF'
+  hintSelectedBg: &hintSelectedBg '#007AFF'
+  hintShadow: &hintShadow '#00000028'
+
+areaBg:
+  buttonStyleType: geometry
+  normalColor: *keyboardBg
+
+transparentBg:
+  buttonStyleType: geometry
+  normalColor: '#00000000'
+  highlightColor: '#00000000'
+
+charKeyBg:
+  buttonStyleType: geometry
+  insets: { top: 3.5, left: 3.0, bottom: 3.5, right: 3.0 }
+  cornerRadius: 8
+  normalColor: *charKeyBg
+  highlightColor: *charKeyHighlight
+  normalLowerEdgeColor: *charKeyLowerEdge
+  highlightLowerEdgeColor: *charKeyLowerEdge
+  lowerEdgeHeight: 1
+
+funcKeyBg:
+  buttonStyleType: geometry
+  insets: { top: 3.5, left: 3.0, bottom: 3.5, right: 3.0 }
+  cornerRadius: 8
+  normalColor: *funcKeyBg
+  highlightColor: *funcKeyHighlight
+  normalLowerEdgeColor: *funcKeyLowerEdge
+  highlightLowerEdgeColor: *funcKeyLowerEdge
+  lowerEdgeHeight: 1
+
+keyStrikeAnim:
+  animationType: transform
+  holdUntilRelease: true
+  completePressOnTap: true
+  duration: 24
+  releaseDuration: 55
+  timing: easeOut
+  releaseTiming: [0.22, 1.12, 0.36, 1]
+  positionUnit: point
+  endPosition: { x: 0, y: 1.8 }
+  endScale: 0.97
+
+accentKeyBg:
+  buttonStyleType: geometry
+  insets: { top: 3.5, left: 3.0, bottom: 3.5, right: 3.0 }
+  cornerRadius: 8
+  normalColor: *accentKeyBg
+  highlightColor: *accentKeyHighlight
+  normalLowerEdgeColor: *accentKeyLowerEdge
+  highlightLowerEdgeColor: *accentKeyLowerEdge
+  lowerEdgeHeight: 1
+
+disabledKeyBg:
+  buttonStyleType: geometry
+  insets: { top: 3.5, left: 3.0, bottom: 3.5, right: 3.0 }
+  cornerRadius: 8
+  normalColor: *disabledKeyBg
+  highlightColor: *disabledKeyBg
+  normalLowerEdgeColor: *disabledKeyLowerEdge
+  highlightLowerEdgeColor: *disabledKeyLowerEdge
+  lowerEdgeHeight: 1
+hintPanelBg:
+  buttonStyleType: geometry
+  cornerRadius: 8
+  normalColor: *hintPanelBg
+  normalShadowColor: *hintShadow
+  shadowOpacity: 0.55
+  shadowRadius: 5
+  shadowOffset: { x: 0, y: 2 }
+hintSelectedBg:
+  buttonStyleType: geometry
+  insets: { top: 3, left: 3, bottom: 3, right: 3 }
+  cornerRadius: 5
+  normalColor: *hintSelectedBg
+  highlightColor: *hintSelectedBg
+preeditStyle:
+  insets: { top: 2, left: 10, bottom: 2, right: 10 }
+  backgroundStyle: areaBg
+  foregroundStyle: preeditFg
+
+preeditFg:
+  fontSize: 15
+  fontWeight: regular
+  textColor: *textPrimary
+
+toolbarStyle:
+  backgroundStyle: areaBg
+
+toolbarLayout:
+  - HStack:
+      style: topStripRowStyle
+      subviews:
+        - Cell: toolbarTopSpacer
+  - HStack:
+      style: candidateRowStyle
+      subviews:
+        - Cell: toolbarMenuBtn
+        - Cell: toolbarSpacer
+        - Cell: toolbarDismissBtn
+
+topStripRowStyle:
+  size: { height: '32/84' }
+
+candidateRowStyle:
+  size: { height: '52/84' }
+
+toolbarTopSpacer:
+  backgroundStyle: transparentBg
+  disabled: true
+
+toolbarMenuBtn:
+  size: { width: 42 }
+  backgroundStyle: transparentBg
+  foregroundStyle: toolbarMenuIcon
+  action: { shortcut: '#keyboardMenu' }
+
+toolbarMenuIcon:
+  buttonStyleType: systemImage
+  systemImageName: { ios: line.3.horizontal, android: menu }
+  fontSize: 16
+  fontWeight: regular
+  normalColor: *textMuted
+  highlightColor: *textPrimary
+
+toolbarSpacer:
+  backgroundStyle: transparentBg
+  disabled: true
+
+toolbarDismissBtn:
+  size: { width: 42 }
+  backgroundStyle: transparentBg
+  foregroundStyle: expandChevronIcon
+  action: dismissKeyboard
+
+horizontalCandidatesStyle:
+  backgroundStyle: areaBg
+
+horizontalCandidatesLayout:
+  - HStack:
+      style: topStripRowStyle
+      subviews:
+        - Cell: toolbarTopSpacer
+  - HStack:
+      style: candidateRowStyle
+      subviews:
+        - Cell: horizontalCandidatesCell
+        - Cell: candidateVertDivider
+        - Cell: expandFilterBtn
+
+horizontalCandidatesCell:
+  type: horizontalCandidates
+  maxColumns: 8
+  interCellSpacing: 6
+  insets: { top: 0, left: 3, bottom: 0, right: 0 }
+  candidateStyle: horizontalCandidateStyle
+
+horizontalCandidateStyle:
+  insets: { top: 7, left: 0, bottom: 8, right: 0 }
+  backgroundCornerRadius: 8
+  preferredBackgroundColor: *preferredPillBg
+  highlightBackgroundColor: *preferredPillBg
+  preferredTextColor: *textPrimary
+  preferredCommentColor: *textMuted
+  preferredIndexColor: *textMuted
+  textColor: *textPrimary
+  commentColor: *textMuted
+  indexColor: *textMuted
+  textFontSize: 20
+  textFontWeight: regular
+  commentFontSize: 11
+  indexFontSize: 11
+
+expandFilterBtn:
+  size: { width: 40 }
+  backgroundStyle: transparentBg
+  foregroundStyle: expandChevronIcon
+  action: { shortcut: '#candidateFilterPanelToggle' }
+
+candidateVertDivider:
+  size: { width: 1 }
+  backgroundStyle: candidateVertDividerBg
+  disabled: true
+
+candidateVertDividerBg:
+  buttonStyleType: geometry
+  insets: { top: 12, left: 0, bottom: 12, right: 0 }
+  normalColor: *dividerColor
+  highlightColor: *dividerColor
+
+expandChevronIcon:
+  buttonStyleType: systemImage
+  systemImageName: { ios: chevron.down, android: keyboard_arrow_down }
+  fontSize: 16
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textMuted
+
+candidateFilterPanelStyle:
+  fontSize: 17
+  normal:
+    textColor: '#000000'
+    backgroundColor: '#00000000'
+  selected:
+    textColor: '#000000'
+    backgroundColor: '#F7F8FA'
+  pressed:
+    textColor: '#000000'
+    backgroundColor: '#00000018'
+  candidate:
+    fontSize: 20
+  stroke:
+    fontSize: 17
+  tool:
+    fontSize: 15
+    normal:
+      textColor: '#000000'
+      backgroundColor: '#00000000'
+    pressed:
+      textColor: '#000000'
+      backgroundColor: '#00000018'
+  heading:
+    fontSize: 13
+    normal:
+      textColor: '#5A606B'
+      backgroundColor: '#00000000'
+
+candidateContextMenu:
+  - name: 复制候选
+    action: { shortcut: '#copy' }
+  - name: 删词
+    action: { sendKeys: 'Shift+Delete' }
+
+keyboardStyle:
+  backgroundStyle: areaBg
+
+keyboardLayout:
+  - VStack:
+      style: colLeftStyle
+      subviews:
+        - Cell: keyPinyin
+        - Cell: keySymbolic
+        - Cell: keyABC
+  - VStack:
+      style: colCenterStyle
+      subviews:
+        - HStack:
+            style: centerRowStyle
+            subviews:
+              - Cell: numKey1
+              - Cell: numKey2
+              - Cell: numKey3
+        - HStack:
+            style: centerRowStyle
+            subviews:
+              - Cell: numKey4
+              - Cell: numKey5
+              - Cell: numKey6
+        - HStack:
+            style: centerRowStyle
+            subviews:
+              - Cell: numKey7
+              - Cell: numKey8
+              - Cell: numKey9
+        - HStack:
+            style: centerRowStyle
+            subviews:
+              - Cell: keyNumPunct
+              - Cell: numKey0
+              - Cell: numSpaceButton
+  - VStack:
+      style: colRightStyle
+      subviews:
+        - Cell: backspaceButton
+        - Cell: keyMore
+        - Cell: enterButton
+
+colLeftStyle:
+  size: { width: '1/5' }
+
+colCenterStyle:
+  size: { width: '3/5' }
+
+colRightStyle:
+  size: { width: '1/5' }
+
+centerRowStyle:
+  size: { height: '1/4' }
+
+keyPinyin:
+  size: { height: '1/4' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: keyPinyinLabel
+  action: { keyboardType: pinyin }
+
+keyPinyinLabel:
+  buttonStyleType: text
+  text: '拼音'
+  fontSize: 17
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+keySymbolic:
+  size: { height: '1/4' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: keySymbolicLabel
+  action: { keyboardType: symbolic }
+
+keySymbolicLabel:
+  buttonStyleType: text
+  text: '#@¥'
+  fontSize: 17
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+keyABC:
+  size: { height: '2/4' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: keyABCLabel
+  action: { keyboardType: alphabetic }
+
+keyABCLabel:
+  buttonStyleType: text
+  text: 'ABC'
+  fontSize: 17
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+numKey1:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: numKey1Label
+  action: { symbol: '1' }
+  preediting:
+    action:
+      combine:
+        - space
+        - { symbol: '1' }
+
+numKey1Label:
+  buttonStyleType: text
+  text: '1'
+  fontSize: 23
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+numKey2:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: numKey2Label
+  action: { symbol: '2' }
+  preediting:
+    action:
+      combine:
+        - space
+        - { symbol: '2' }
+
+numKey2Label:
+  buttonStyleType: text
+  text: '2'
+  fontSize: 23
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+numKey3:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: numKey3Label
+  action: { symbol: '3' }
+  preediting:
+    action:
+      combine:
+        - space
+        - { symbol: '3' }
+
+numKey3Label:
+  buttonStyleType: text
+  text: '3'
+  fontSize: 23
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+numKey4:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: numKey4Label
+  action: { symbol: '4' }
+  preediting:
+    action:
+      combine:
+        - space
+        - { symbol: '4' }
+
+numKey4Label:
+  buttonStyleType: text
+  text: '4'
+  fontSize: 23
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+numKey5:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: numKey5Label
+  action: { symbol: '5' }
+  preediting:
+    action:
+      combine:
+        - space
+        - { symbol: '5' }
+
+numKey5Label:
+  buttonStyleType: text
+  text: '5'
+  fontSize: 23
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+numKey6:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: numKey6Label
+  action: { symbol: '6' }
+  preediting:
+    action:
+      combine:
+        - space
+        - { symbol: '6' }
+
+numKey6Label:
+  buttonStyleType: text
+  text: '6'
+  fontSize: 23
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+numKey7:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: numKey7Label
+  action: { symbol: '7' }
+  preediting:
+    action:
+      combine:
+        - space
+        - { symbol: '7' }
+
+numKey7Label:
+  buttonStyleType: text
+  text: '7'
+  fontSize: 23
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+numKey8:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: numKey8Label
+  action: { symbol: '8' }
+  preediting:
+    action:
+      combine:
+        - space
+        - { symbol: '8' }
+
+numKey8Label:
+  buttonStyleType: text
+  text: '8'
+  fontSize: 23
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+numKey9:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: numKey9Label
+  action: { symbol: '9' }
+  preediting:
+    action:
+      combine:
+        - space
+        - { symbol: '9' }
+
+numKey9Label:
+  buttonStyleType: text
+  text: '9'
+  fontSize: 23
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+numKey0:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: numKey0Label
+  action: { symbol: '0' }
+  preediting:
+    action:
+      combine:
+        - space
+        - { symbol: '0' }
+
+numKey0Label:
+  buttonStyleType: text
+  text: '0'
+  fontSize: 23
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+keyNumPunct:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: keyNumPunctLabel
+  action: { character: '.' }
+  swipeUpAction: { symbol: ',' }
+  swipeDownAction: { symbol: ':' }
+  hintSymbolsGridStyle: numPunctGrid
+  preediting:
+    action:
+      combine:
+        - space
+        - { character: '.' }
+
+keyNumPunctLabel:
+  buttonStyleType: text
+  text: '.,:'
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+numPunctGrid:
+  size: { width: 38, height: 40 }
+  spacing: { horizontal: 2, vertical: 2 }
+  insets: { top: 4, left: 4, bottom: 4, right: 4 }
+  selected: { row: 0, col: 0 }
+  moveStep: { horizontal: 24, vertical: 24 }
+  moveThreshold: 8
+  backgroundStyle: hintPanelBg
+  selectedBackgroundStyle: hintSelectedBg
+  symbolRows:
+    - [numPunctHint_0_0, numPunctHint_0_1, numPunctHint_0_2, numPunctHint_0_3, numPunctHint_0_4]
+    - [numPunctHint_1_0, numPunctHint_1_1, numPunctHint_1_2, numPunctHint_1_3, numPunctHint_1_4, numPunctHint_1_5]
+
+numPunctHint_0_0:
+  foregroundStyle: numPunctHint_0_0Fg
+  action: { symbol: '.' }
+
+numPunctHint_0_0Fg:
+  buttonStyleType: text
+  text: '.'
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textAccent
+
+numPunctHint_0_1:
+  foregroundStyle: numPunctHint_0_1Fg
+  action: { symbol: ',' }
+
+numPunctHint_0_1Fg:
+  buttonStyleType: text
+  text: ','
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textAccent
+
+numPunctHint_0_2:
+  foregroundStyle: numPunctHint_0_2Fg
+  action: { symbol: ':' }
+
+numPunctHint_0_2Fg:
+  buttonStyleType: text
+  text: ':'
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textAccent
+
+numPunctHint_0_3:
+  foregroundStyle: numPunctHint_0_3Fg
+  action: { symbol: '-' }
+
+numPunctHint_0_3Fg:
+  buttonStyleType: text
+  text: '-'
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textAccent
+
+numPunctHint_0_4:
+  foregroundStyle: numPunctHint_0_4Fg
+  action: { symbol: '/' }
+
+numPunctHint_0_4Fg:
+  buttonStyleType: text
+  text: '/'
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textAccent
+
+numPunctHint_1_0:
+  foregroundStyle: numPunctHint_1_0Fg
+  action: { symbol: '%' }
+
+numPunctHint_1_0Fg:
+  buttonStyleType: text
+  text: '%'
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textAccent
+
+numPunctHint_1_1:
+  foregroundStyle: numPunctHint_1_1Fg
+  action: { symbol: '¥' }
+
+numPunctHint_1_1Fg:
+  buttonStyleType: text
+  text: '¥'
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textAccent
+
+numPunctHint_1_2:
+  foregroundStyle: numPunctHint_1_2Fg
+  action: { symbol: '$' }
+
+numPunctHint_1_2Fg:
+  buttonStyleType: text
+  text: '$'
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textAccent
+
+numPunctHint_1_3:
+  foregroundStyle: numPunctHint_1_3Fg
+  action: { symbol: '@' }
+
+numPunctHint_1_3Fg:
+  buttonStyleType: text
+  text: '@'
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textAccent
+
+numPunctHint_1_4:
+  foregroundStyle: numPunctHint_1_4Fg
+  action: { symbol: '#' }
+
+numPunctHint_1_4Fg:
+  buttonStyleType: text
+  text: '#'
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textAccent
+
+numPunctHint_1_5:
+  foregroundStyle: numPunctHint_1_5Fg
+  action: { symbol: '^' }
+
+numPunctHint_1_5Fg:
+  buttonStyleType: text
+  text: '^'
+  fontSize: 18
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textAccent
+
+numSpaceButton:
+  size: { width: '1/3' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: numSpaceLabel
+  action: space
+
+numSpaceLabel:
+  buttonStyleType: text
+  text: '空格'
+  fontSize: 17
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+keyMore:
+  size: { height: '1/4' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: keyMoreLabel
+  action: { keyboardType: symbolic }
+  swipeUpAction: { symbol: '@' }
+
+keyMoreLabel:
+  buttonStyleType: text
+  text: '更多'
+  fontSize: 17
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+backspaceButton:
+  size: { height: '1/4' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: backspaceIcon
+  action: backspace
+  repeatAction: backspace
+
+backspaceIcon:
+  buttonStyleType: systemImage
+  systemImageName: { ios: delete.left, android: backspace }
+  highlightSystemImageName: { ios: delete.left.fill, android: backspace }
+  fontSize: 22
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+enterButton:
+  size: { height: '2/4' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: enterNormalLabel
+  action: enter
+  states:
+    - when: { returnKeyType: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
+      backgroundStyle: accentKeyBg
+      foregroundStyle: enterAccentLabel
+    - when: { returnKeyEnabled: false }
+      backgroundStyle: disabledKeyBg
+      foregroundStyle: enterDisabledLabel
+      disabled: true
+
+enterNormalLabel:
+  buttonStyleType: text
+  text: '$returnKeyType'
+  fontSize: 17
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+enterAccentLabel:
+  buttonStyleType: text
+  text: '$returnKeyType'
+  fontSize: 17
+  fontWeight: regular
+  normalColor: *textAccent
+  highlightColor: *textAccent
+
+enterDisabledLabel:
+  buttonStyleType: text
+  text: '$returnKeyType'
+  fontSize: 17
+  fontWeight: regular
+  normalColor: *textDisabled
+  highlightColor: *textDisabled

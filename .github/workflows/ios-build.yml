@@ -19,7 +19,7 @@ concurrency:
 jobs:
   ios-build:
     name: Test, Build Unsigned IPA & Publish ESign Source
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -84,7 +84,13 @@ jobs:
                   if "iPhone" not in name:
                       continue
                   priority = 0
-                  if "16 Pro Max" in name:
+                  if "17 Pro Max" in name:
+                      priority = 120
+                  elif "17 Pro" in name:
+                      priority = 110
+                  elif "17 Plus" in name or "17 Air" in name or "iPhone 17" in name:
+                      priority = 105
+                  elif "16 Pro Max" in name:
                       priority = 100
                   elif "16 Pro" in name:
                       priority = 90
@@ -131,7 +137,8 @@ jobs:
             03_ios26_t9_typing_z_candidates.png \
             04_ios26_t9_height_plus24pt.png \
             05_ios26_t9_prediction_woxiang.png \
-            06_legacy_t9_height_plus24pt_and_z.png; do
+            06_legacy_t9_height_plus24pt_and_z.png \
+            07_ios26_t9_inline_ni_h_native_match.png; do
             test -s "build/test-screenshots/$png"
           done
 

@@ -29,7 +29,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   }()
   private static let localCSkinOverrideKey = "smartinput.local.enableCSkinEngine"
   private static let diagnosticLastSkinStatusKey = "smartinput.diagnostic.lastSkinLoadStatus"
-  private static let ios26T9DefaultMigrationKey = "smartinput.migration.ios26T9DefaultV2"
+  private static let ios26T9DefaultMigrationKey = "smartinput.migration.ios26T9DefaultV3"
   private var localEnableCSkinOverride: Bool? = {
     let ud = UserDefaults.standard
     guard ud.object(forKey: "smartinput.local.enableCSkinEngine") != nil else { return nil }
@@ -864,19 +864,46 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     )
   }
 
+  private func loadBundledUnpackedIOS26T9() -> CSkinPackage? {
+    let fm = FileManager.default
+    var candidateDirs: [URL] = [
+      Bundle.main.bundleURL.appendingPathComponent("BundledSkins/iOS原生九键", isDirectory: true),
+      Bundle.main.bundleURL.appendingPathComponent("SmartInput/BundledSkins/iOS原生九键", isDirectory: true),
+    ]
+    if let resolved = FileManager.smartInputBundledResourceURL(subpath: "BundledSkins/iOS原生九键") {
+      candidateDirs.append(resolved)
+    }
+    for dir in candidateDirs {
+      let cfg = dir.appendingPathComponent("config.yaml")
+      guard fm.fileExists(atPath: cfg.path) else { continue }
+      if let pkg = try? CSkinLoader.loadDirectory(at: dir, isBundled: true, validateAllPairs: false) {
+        recordSkinDiagnostic("ok:bundled-readonly:\(pkg.metadata.folderName)@\(dir.path)")
+        return pkg
+      }
+    }
+    return nil
+  }
+
   private func loadConfiguredSkinPackage() -> CSkinPackage? {
     let selected = settings.selectedSkinName.trimmingCharacters(in: .whitespacesAndNewlines)
+    let isDefaultIOS26T9 = selected.isEmpty || selected.lowercased() == "ios26-t9" || selected == "iOS原生九键"
     let bundledArchive = FileManager.smartInputBundledResourceURL(subpath: "Skins/iOS26-T9.cskin")
 
     // 1. If a custom non-default skin is selected, try loading it directly first
-    if !selected.isEmpty && selected.lowercased() != "ios26-t9" && selected != "iOS原生九键" {
+    if !isDefaultIOS26T9 {
       if let customPkg = try? skinManager.loadSkin(named: selected) {
         recordSkinDiagnostic("ok:\(customPkg.metadata.folderName)@\(customPkg.rootURL.path)")
         return customPkg
       }
     }
 
-    // 2. Load or install bundled iOS26-T9 (with automatic App Group -> writable Caches fallback & self-healing)
+    // 2. For built-in iOS26-T9: load unpacked read-only directory directly from .appex/.app bundle first.
+    //    Zero ZIP extraction, zero temp files, zero App Group write permissions needed (100% ESign / iOS 26-27 safe).
+    if isDefaultIOS26T9, let readonlyPkg = loadBundledUnpackedIOS26T9() {
+      return readonlyPkg
+    }
+
+    // 3. Fallback: load or install bundled archive (with automatic App Group -> writable Caches fallback)
     do {
       let pkg = try skinManager.loadOrInstallSkin(
         named: selected.isEmpty ? "iOS26-T9" : selected,
@@ -886,6 +913,9 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       recordSkinDiagnostic("ok:\(pkg.metadata.folderName)@\(pkg.rootURL.path)")
       return pkg
     } catch {
+      if let readonlyPkg = loadBundledUnpackedIOS26T9() {
+        return readonlyPkg
+      }
       let status = "error:\(error.localizedDescription) selected=\(selected) archive=\(bundledArchive?.path ?? "nil")"
       recordSkinDiagnostic(status)
       Logger.statistics.error("SmartInput CSkin load failed: \(status)")

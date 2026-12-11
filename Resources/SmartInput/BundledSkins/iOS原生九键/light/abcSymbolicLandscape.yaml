@@ -1,0 +1,1085 @@
+# iOS 26 Native T9 Skin for Yuanshu / Hamster
+preeditHeight: 20
+toolbarHeight: 38
+keyboardHeight: 162
+
+_palette:
+  keyboardBg: &keyboardBg '#D0D3DB01'
+  dividerColor: &dividerColor '#0000000A'
+  charKeyBg: &charKeyBg '#FFFFFF'
+  charKeyHighlight: &charKeyHighlight '#E2E4E9'
+  charKeyLowerEdge: &charKeyLowerEdge '#00000000'
+  funcKeyBg: &funcKeyBg '#FFFFFF'
+  funcKeyHighlight: &funcKeyHighlight '#E2E4E9'
+  funcKeyLowerEdge: &funcKeyLowerEdge '#00000000'
+  accentKeyBg: &accentKeyBg '#007AFF'
+  accentKeyHighlight: &accentKeyHighlight '#0062CC'
+  accentKeyLowerEdge: &accentKeyLowerEdge '#00000000'
+  disabledKeyBg: &disabledKeyBg '#C5C6CA'
+  disabledKeyLowerEdge: &disabledKeyLowerEdge '#00000000'
+  textPrimary: &textPrimary '#000000'
+  textAccent: &textAccent '#FFFFFF'
+  textMuted: &textMuted '#5A606B'
+  textDisabled: &textDisabled '#7F838C'
+  preferredPillBg: &preferredPillBg '#F7F8FA'
+  pinyinHighlightBg: &pinyinHighlightBg '#00000018'
+  separatorColor: &separatorColor '#0000001C'
+  hintPanelBg: &hintPanelBg '#FFFFFF'
+  hintSelectedBg: &hintSelectedBg '#007AFF'
+  hintShadow: &hintShadow '#00000028'
+
+areaBg:
+  buttonStyleType: geometry
+  normalColor: *keyboardBg
+
+transparentBg:
+  buttonStyleType: geometry
+  normalColor: '#00000000'
+  highlightColor: '#00000000'
+
+charKeyBg:
+  buttonStyleType: geometry
+  insets: { top: 2.5, left: 2.5, bottom: 2.5, right: 2.5 }
+  cornerRadius: 8
+  normalColor: *charKeyBg
+  highlightColor: *charKeyHighlight
+  normalLowerEdgeColor: *charKeyLowerEdge
+  highlightLowerEdgeColor: *charKeyLowerEdge
+  lowerEdgeHeight: 1
+
+funcKeyBg:
+  buttonStyleType: geometry
+  insets: { top: 2.5, left: 2.5, bottom: 2.5, right: 2.5 }
+  cornerRadius: 8
+  normalColor: *funcKeyBg
+  highlightColor: *funcKeyHighlight
+  normalLowerEdgeColor: *funcKeyLowerEdge
+  highlightLowerEdgeColor: *funcKeyLowerEdge
+  lowerEdgeHeight: 1
+
+keyStrikeAnim:
+  animationType: transform
+  holdUntilRelease: true
+  completePressOnTap: true
+  duration: 24
+  releaseDuration: 55
+  timing: easeOut
+  releaseTiming: [0.22, 1.12, 0.36, 1]
+  positionUnit: point
+  endPosition: { x: 0, y: 1.8 }
+  endScale: 0.97
+
+accentKeyBg:
+  buttonStyleType: geometry
+  insets: { top: 2.5, left: 2.5, bottom: 2.5, right: 2.5 }
+  cornerRadius: 8
+  normalColor: *accentKeyBg
+  highlightColor: *accentKeyHighlight
+  normalLowerEdgeColor: *accentKeyLowerEdge
+  highlightLowerEdgeColor: *accentKeyLowerEdge
+  lowerEdgeHeight: 1
+
+disabledKeyBg:
+  buttonStyleType: geometry
+  insets: { top: 2.5, left: 2.5, bottom: 2.5, right: 2.5 }
+  cornerRadius: 8
+  normalColor: *disabledKeyBg
+  highlightColor: *disabledKeyBg
+  normalLowerEdgeColor: *disabledKeyLowerEdge
+  highlightLowerEdgeColor: *disabledKeyLowerEdge
+  lowerEdgeHeight: 1
+hintPanelBg:
+  buttonStyleType: geometry
+  cornerRadius: 8
+  normalColor: *hintPanelBg
+  normalShadowColor: *hintShadow
+  shadowOpacity: 0.55
+  shadowRadius: 5
+  shadowOffset: { x: 0, y: 2 }
+preeditStyle:
+  insets: { top: 2, left: 10, bottom: 2, right: 10 }
+  backgroundStyle: areaBg
+  foregroundStyle: preeditFg
+
+preeditFg:
+  fontSize: 15
+  fontWeight: regular
+  textColor: *textPrimary
+
+toolbarStyle:
+  backgroundStyle: areaBg
+
+toolbarLayout:
+  - HStack:
+      subviews:
+        - Cell: toolbarMenuBtn
+        - Cell: toolbarSpacer
+        - Cell: toolbarDismissBtn
+
+toolbarMenuBtn:
+  size: { width: 42 }
+  backgroundStyle: transparentBg
+  foregroundStyle: toolbarMenuIcon
+  action: { shortcut: '#keyboardMenu' }
+
+toolbarMenuIcon:
+  buttonStyleType: systemImage
+  systemImageName: { ios: line.3.horizontal, android: menu }
+  fontSize: 16
+  fontWeight: regular
+  normalColor: *textMuted
+  highlightColor: *textPrimary
+
+toolbarSpacer:
+  backgroundStyle: transparentBg
+  disabled: true
+
+toolbarDismissBtn:
+  size: { width: 42 }
+  backgroundStyle: transparentBg
+  foregroundStyle: expandChevronIcon
+  action: dismissKeyboard
+
+horizontalCandidatesStyle:
+  backgroundStyle: areaBg
+
+horizontalCandidatesLayout:
+  - HStack:
+      subviews:
+        - Cell: horizontalCandidatesCell
+        - Cell: candidateVertDivider
+        - Cell: expandFilterBtn
+
+horizontalCandidatesCell:
+  type: horizontalCandidates
+  maxColumns: 8
+  interCellSpacing: 6
+  insets: { top: 0, left: 3, bottom: 0, right: 0 }
+  candidateStyle: horizontalCandidateStyle
+
+horizontalCandidateStyle:
+  insets: { top: 4, left: 0, bottom: 5, right: 0 }
+  backgroundCornerRadius: 8
+  preferredBackgroundColor: *preferredPillBg
+  highlightBackgroundColor: *preferredPillBg
+  preferredTextColor: *textPrimary
+  preferredCommentColor: *textMuted
+  preferredIndexColor: *textMuted
+  textColor: *textPrimary
+  commentColor: *textMuted
+  indexColor: *textMuted
+  textFontSize: 17.5
+  textFontWeight: regular
+  commentFontSize: 11
+  indexFontSize: 11
+
+expandFilterBtn:
+  size: { width: 40 }
+  backgroundStyle: transparentBg
+  foregroundStyle: expandChevronIcon
+  action: { shortcut: '#candidateFilterPanelToggle' }
+
+candidateVertDivider:
+  size: { width: 1 }
+  backgroundStyle: candidateVertDividerBg
+  disabled: true
+
+candidateVertDividerBg:
+  buttonStyleType: geometry
+  insets: { top: 12, left: 0, bottom: 12, right: 0 }
+  normalColor: *dividerColor
+  highlightColor: *dividerColor
+
+expandChevronIcon:
+  buttonStyleType: systemImage
+  systemImageName: { ios: chevron.down, android: keyboard_arrow_down }
+  fontSize: 16
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textMuted
+
+candidateFilterPanelStyle:
+  fontSize: 17
+  normal:
+    textColor: '#000000'
+    backgroundColor: '#00000000'
+  selected:
+    textColor: '#000000'
+    backgroundColor: '#F7F8FA'
+  pressed:
+    textColor: '#000000'
+    backgroundColor: '#00000018'
+  candidate:
+    fontSize: 20
+  stroke:
+    fontSize: 17
+  tool:
+    fontSize: 15
+    normal:
+      textColor: '#000000'
+      backgroundColor: '#00000000'
+    pressed:
+      textColor: '#000000'
+      backgroundColor: '#00000018'
+  heading:
+    fontSize: 13
+    normal:
+      textColor: '#5A606B'
+      backgroundColor: '#00000000'
+
+candidateContextMenu:
+  - name: 复制候选
+    action: { shortcut: '#copy' }
+  - name: 删词
+    action: { sendKeys: 'Shift+Delete' }
+
+keyboardStyle:
+  backgroundStyle: areaBg
+
+keyboardLayout:
+  - HStack:
+      subviews:
+        - Cell: symR1_0
+        - Cell: symR1_1
+        - Cell: symR1_2
+        - Cell: symR1_3
+        - Cell: symR1_4
+        - Cell: symR1_5
+        - Cell: symR1_6
+        - Cell: symR1_7
+        - Cell: symR1_8
+        - Cell: symR1_9
+  - HStack:
+      subviews:
+        - Cell: symR2_0
+        - Cell: symR2_1
+        - Cell: symR2_2
+        - Cell: symR2_3
+        - Cell: symR2_4
+        - Cell: symR2_5
+        - Cell: symR2_6
+        - Cell: symR2_7
+        - Cell: symR2_8
+        - Cell: symR2_9
+  - HStack:
+      subviews:
+        - Cell: keyToggleMode
+        - Cell: symR3_0
+        - Cell: symR3_1
+        - Cell: symR3_2
+        - Cell: symR3_3
+        - Cell: symR3_4
+        - Cell: alphaBackspaceButton
+  - HStack:
+      subviews:
+        - Cell: keyBackMode
+        - Cell: alphaSpaceButton
+        - Cell: alphaEnterButton
+
+symR1_0:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR1_0Fg
+  action: { symbol: '[' }
+  hintStyle: symR1_0Hint
+
+symR1_0Fg:
+  buttonStyleType: text
+  text: '['
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR1_0Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR1_0HintFg
+
+symR1_0HintFg:
+  buttonStyleType: text
+  text: '['
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR1_1:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR1_1Fg
+  action: { symbol: ']' }
+  hintStyle: symR1_1Hint
+
+symR1_1Fg:
+  buttonStyleType: text
+  text: ']'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR1_1Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR1_1HintFg
+
+symR1_1HintFg:
+  buttonStyleType: text
+  text: ']'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR1_2:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR1_2Fg
+  action: { symbol: '{' }
+  hintStyle: symR1_2Hint
+
+symR1_2Fg:
+  buttonStyleType: text
+  text: '{'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR1_2Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR1_2HintFg
+
+symR1_2HintFg:
+  buttonStyleType: text
+  text: '{'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR1_3:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR1_3Fg
+  action: { symbol: '}' }
+  hintStyle: symR1_3Hint
+
+symR1_3Fg:
+  buttonStyleType: text
+  text: '}'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR1_3Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR1_3HintFg
+
+symR1_3HintFg:
+  buttonStyleType: text
+  text: '}'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR1_4:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR1_4Fg
+  action: { symbol: '#' }
+  hintStyle: symR1_4Hint
+
+symR1_4Fg:
+  buttonStyleType: text
+  text: '#'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR1_4Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR1_4HintFg
+
+symR1_4HintFg:
+  buttonStyleType: text
+  text: '#'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR1_5:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR1_5Fg
+  action: { symbol: '%' }
+  hintStyle: symR1_5Hint
+
+symR1_5Fg:
+  buttonStyleType: text
+  text: '%'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR1_5Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR1_5HintFg
+
+symR1_5HintFg:
+  buttonStyleType: text
+  text: '%'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR1_6:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR1_6Fg
+  action: { symbol: '^' }
+  hintStyle: symR1_6Hint
+
+symR1_6Fg:
+  buttonStyleType: text
+  text: '^'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR1_6Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR1_6HintFg
+
+symR1_6HintFg:
+  buttonStyleType: text
+  text: '^'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR1_7:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR1_7Fg
+  action: { symbol: '*' }
+  hintStyle: symR1_7Hint
+
+symR1_7Fg:
+  buttonStyleType: text
+  text: '*'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR1_7Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR1_7HintFg
+
+symR1_7HintFg:
+  buttonStyleType: text
+  text: '*'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR1_8:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR1_8Fg
+  action: { symbol: '+' }
+  hintStyle: symR1_8Hint
+
+symR1_8Fg:
+  buttonStyleType: text
+  text: '+'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR1_8Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR1_8HintFg
+
+symR1_8HintFg:
+  buttonStyleType: text
+  text: '+'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR1_9:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR1_9Fg
+  action: { symbol: '=' }
+  hintStyle: symR1_9Hint
+
+symR1_9Fg:
+  buttonStyleType: text
+  text: '='
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR1_9Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR1_9HintFg
+
+symR1_9HintFg:
+  buttonStyleType: text
+  text: '='
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR2_0:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR2_0Fg
+  action: { symbol: '_' }
+  hintStyle: symR2_0Hint
+
+symR2_0Fg:
+  buttonStyleType: text
+  text: '_'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR2_0Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR2_0HintFg
+
+symR2_0HintFg:
+  buttonStyleType: text
+  text: '_'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR2_1:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR2_1Fg
+  action: { symbol: '\' }
+  hintStyle: symR2_1Hint
+
+symR2_1Fg:
+  buttonStyleType: text
+  text: '\'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR2_1Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR2_1HintFg
+
+symR2_1HintFg:
+  buttonStyleType: text
+  text: '\'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR2_2:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR2_2Fg
+  action: { symbol: '|' }
+  hintStyle: symR2_2Hint
+
+symR2_2Fg:
+  buttonStyleType: text
+  text: '|'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR2_2Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR2_2HintFg
+
+symR2_2HintFg:
+  buttonStyleType: text
+  text: '|'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR2_3:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR2_3Fg
+  action: { symbol: '~' }
+  hintStyle: symR2_3Hint
+
+symR2_3Fg:
+  buttonStyleType: text
+  text: '~'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR2_3Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR2_3HintFg
+
+symR2_3HintFg:
+  buttonStyleType: text
+  text: '~'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR2_4:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR2_4Fg
+  action: { symbol: '<' }
+  hintStyle: symR2_4Hint
+
+symR2_4Fg:
+  buttonStyleType: text
+  text: '<'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR2_4Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR2_4HintFg
+
+symR2_4HintFg:
+  buttonStyleType: text
+  text: '<'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR2_5:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR2_5Fg
+  action: { symbol: '>' }
+  hintStyle: symR2_5Hint
+
+symR2_5Fg:
+  buttonStyleType: text
+  text: '>'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR2_5Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR2_5HintFg
+
+symR2_5HintFg:
+  buttonStyleType: text
+  text: '>'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR2_6:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR2_6Fg
+  action: { symbol: '¥' }
+  hintStyle: symR2_6Hint
+
+symR2_6Fg:
+  buttonStyleType: text
+  text: '¥'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR2_6Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR2_6HintFg
+
+symR2_6HintFg:
+  buttonStyleType: text
+  text: '¥'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR2_7:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR2_7Fg
+  action: { symbol: '€' }
+  hintStyle: symR2_7Hint
+
+symR2_7Fg:
+  buttonStyleType: text
+  text: '€'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR2_7Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR2_7HintFg
+
+symR2_7HintFg:
+  buttonStyleType: text
+  text: '€'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR2_8:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR2_8Fg
+  action: { symbol: '£' }
+  hintStyle: symR2_8Hint
+
+symR2_8Fg:
+  buttonStyleType: text
+  text: '£'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR2_8Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR2_8HintFg
+
+symR2_8HintFg:
+  buttonStyleType: text
+  text: '£'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR2_9:
+  size: { width: '1/10' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR2_9Fg
+  action: { symbol: '•' }
+  hintStyle: symR2_9Hint
+
+symR2_9Fg:
+  buttonStyleType: text
+  text: '•'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR2_9Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR2_9HintFg
+
+symR2_9HintFg:
+  buttonStyleType: text
+  text: '•'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR3_0:
+  size: { width: '14/100' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR3_0Fg
+  action: { symbol: '.' }
+  hintStyle: symR3_0Hint
+
+symR3_0Fg:
+  buttonStyleType: text
+  text: '.'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR3_0Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR3_0HintFg
+
+symR3_0HintFg:
+  buttonStyleType: text
+  text: '.'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR3_1:
+  size: { width: '14/100' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR3_1Fg
+  action: { symbol: ',' }
+  hintStyle: symR3_1Hint
+
+symR3_1Fg:
+  buttonStyleType: text
+  text: ','
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR3_1Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR3_1HintFg
+
+symR3_1HintFg:
+  buttonStyleType: text
+  text: ','
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR3_2:
+  size: { width: '14/100' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR3_2Fg
+  action: { symbol: '?' }
+  hintStyle: symR3_2Hint
+
+symR3_2Fg:
+  buttonStyleType: text
+  text: '?'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR3_2Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR3_2HintFg
+
+symR3_2HintFg:
+  buttonStyleType: text
+  text: '?'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR3_3:
+  size: { width: '14/100' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR3_3Fg
+  action: { symbol: '!' }
+  hintStyle: symR3_3Hint
+
+symR3_3Fg:
+  buttonStyleType: text
+  text: '!'
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR3_3Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR3_3HintFg
+
+symR3_3HintFg:
+  buttonStyleType: text
+  text: '!'
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+symR3_4:
+  size: { width: '14/100' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: symR3_4Fg
+  action: { symbol: '''' }
+  hintStyle: symR3_4Hint
+
+symR3_4Fg:
+  buttonStyleType: text
+  text: ''''
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+symR3_4Hint:
+  size: { width: 48, height: 54 }
+  backgroundStyle: hintPanelBg
+  foregroundStyle: symR3_4HintFg
+
+symR3_4HintFg:
+  buttonStyleType: text
+  text: ''''
+  fontSize: 30
+  fontWeight: regular
+  normalColor: *textPrimary
+
+keyToggleMode:
+  size: { width: '15/100' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: keyToggleModeLabel
+  action: { keyboardType: abcNumeric }
+
+keyToggleModeLabel:
+  buttonStyleType: text
+  text: '123'
+  fontSize: 15
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+alphaBackspaceButton:
+  size: { width: '15/100' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: alphaBackspaceIcon
+  action: backspace
+  repeatAction: backspace
+
+alphaBackspaceIcon:
+  buttonStyleType: systemImage
+  systemImageName: { ios: delete.left, android: backspace }
+  highlightSystemImageName: { ios: delete.left.fill, android: backspace }
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+keyBackMode:
+  size: { width: '25/100' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: keyBackModeLabel
+  action: { keyboardType: alphabetic }
+  swipeUpAction: { keyboardType: pinyin }
+
+keyBackModeLabel:
+  buttonStyleType: text
+  text: 'ABC'
+  fontSize: 15
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+alphaSpaceButton:
+  size: { width: '50/100' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: alphaSpaceLabel
+  action: space
+
+alphaSpaceLabel:
+  buttonStyleType: text
+  text: ''
+  fontSize: 15
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+alphaEnterButton:
+  size: { width: '25/100' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: enterNormalLabel
+  action: enter
+  states:
+    - when: { returnKeyType: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
+      backgroundStyle: accentKeyBg
+      foregroundStyle: enterAccentLabel
+    - when: { returnKeyEnabled: false }
+      backgroundStyle: disabledKeyBg
+      foregroundStyle: enterDisabledLabel
+      disabled: true
+
+enterNormalLabel:
+  buttonStyleType: text
+  text: '$returnKeyType'
+  fontSize: 15
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+enterAccentLabel:
+  buttonStyleType: text
+  text: '$returnKeyType'
+  fontSize: 15
+  fontWeight: regular
+  normalColor: *textAccent
+  highlightColor: *textAccent
+
+enterDisabledLabel:
+  buttonStyleType: text
+  text: '$returnKeyType'
+  fontSize: 15
+  fontWeight: regular
+  normalColor: *textDisabled
+  highlightColor: *textDisabled

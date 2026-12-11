@@ -54,7 +54,7 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
   public static func applyOneTimeIOS26T9DefaultMigrationIfNeeded(
     settingsStore: SmartInputSettingsStore = .shared
   ) {
-    let migrationKey = "smartinput.migration.ios26T9DefaultV2"
+    let migrationKey = "smartinput.migration.ios26T9DefaultV3"
     let sharedUD = AppGroupResolver.shared.sharedUserDefaults()
     let localUD = UserDefaults.standard
     guard !sharedUD.bool(forKey: migrationKey) && !localUD.bool(forKey: migrationKey) else {

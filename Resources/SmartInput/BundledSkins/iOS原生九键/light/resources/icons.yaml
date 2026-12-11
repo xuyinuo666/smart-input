@@ -1,0 +1,4 @@
+# Sprite sheet for iOS 26 native T9 icons (@3x)
+kaomojiIcon:
+  rect: { x: 0, y: 0, width: 51, height: 45 }
+  insets: { top: 0, left: 0, bottom: 0, right: 0 }

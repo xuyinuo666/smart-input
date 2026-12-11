@@ -171,7 +171,7 @@ public final class SmartInputSettingsViewController: UITableViewController {
     case .prediction: return 6
     case .clipboardAndPhrases: return 6
     case .toolbar: return 1
-    case .diagnostics: return 2
+    case .diagnostics: return 3
     }
   }
 
@@ -346,6 +346,20 @@ public final class SmartInputSettingsViewController: UITableViewController {
         cell.imageView?.image = UIImage(systemName: resolution.isSharedAppGroup ? "checkmark.shield.fill" : "exclamationmark.shield")
         cell.imageView?.tintColor = resolution.isSharedAppGroup ? .systemGreen : .systemOrange
         return cell
+      } else if indexPath.row == 1 {
+        let sharedUD = AppGroupResolver.shared.sharedUserDefaults()
+        let diag = sharedUD.string(forKey: "smartinput.diagnostic.lastSkinLoadStatus")
+          ?? UserDefaults.standard.string(forKey: "smartinput.diagnostic.lastSkinLoadStatus")
+          ?? "等待键盘首次调出"
+        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        cell.selectionStyle = .none
+        cell.textLabel?.text = diag.hasPrefix("ok:") ? "CSkin 引擎加载正常" : "CSkin 引擎状态"
+        cell.detailTextLabel?.text = diag
+        cell.detailTextLabel?.numberOfLines = 2
+        cell.detailTextLabel?.textColor = .secondaryLabel
+        cell.imageView?.image = UIImage(systemName: diag.hasPrefix("ok:") ? "checkmark.circle.fill" : "info.circle")
+        cell.imageView?.tintColor = diag.hasPrefix("ok:") ? .systemGreen : .systemBlue
+        return cell
       } else {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
         cell.textLabel?.text = "恢复 SmartInput 默认设置"
@@ -400,7 +414,7 @@ public final class SmartInputSettingsViewController: UITableViewController {
       navigationController?.pushViewController(vc, animated: true)
 
     case .diagnostics:
-      if indexPath.row == 1 {
+      if indexPath.row == 2 {
         confirmResetDefaults()
       }
     }

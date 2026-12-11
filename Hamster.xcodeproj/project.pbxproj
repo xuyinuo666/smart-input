@@ -24,6 +24,7 @@
 		C0C7EAEC29E5A236008D4EE1 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0C7EAEF29E5A236008D4EE1 /* InfoPlist.strings */; };
 		A1B2C3D42D00000500AA0005 /* SmartInput in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42D00000400AA0004 /* SmartInput */; };
 		A1B2C3D42D00000700AA0007 /* iOS26-T9.cskin in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42D00000600AA0006 /* iOS26-T9.cskin */; };
+		A1B2C3D42D00000900AA0009 /* BundledSkins in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42D00000800AA0008 /* BundledSkins */; };
 		A1B2C3D42D00010300AA0103 /* SmartInputSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42D00010200AA0102 /* SmartInputSnapshotTests.swift */; };
 		A1B2C3D42D00013000AA0130 /* HamsterKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D42D00012000AA0120 /* HamsterKeyboardKit */; };
 		A1B2C3D42D00013100AA0131 /* HamsterKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D42D00012100AA0121 /* HamsterKit */; };
@@ -87,6 +88,7 @@
 		A1B2C3D42D00000300AA0003 /* HamsterPrediction */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = HamsterPrediction; path = Packages/HamsterPrediction; sourceTree = "<group>"; };
 		A1B2C3D42D00000400AA0004 /* SmartInput */ = {isa = PBXFileReference; lastKnownFileType = folder; path = SmartInput; sourceTree = "<group>"; };
 		A1B2C3D42D00000600AA0006 /* iOS26-T9.cskin */ = {isa = PBXFileReference; lastKnownFileType = archive.zip; name = "iOS26-T9.cskin"; path = "Resources/SmartInput/Skins/iOS26-T9.cskin"; sourceTree = SOURCE_ROOT; };
+		A1B2C3D42D00000800AA0008 /* BundledSkins */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BundledSkins; path = Resources/SmartInput/BundledSkins; sourceTree = SOURCE_ROOT; };
 		A1B2C3D42D00010100AA0101 /* SmartInputSnapshotTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SmartInputSnapshotTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D42D00010200AA0102 /* SmartInputSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartInputSnapshotTests.swift; sourceTree = "<group>"; };
 		C00E006C2A1B6AFD00180F81 /* zh */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = zh; path = zh.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -416,6 +418,7 @@
 				C09F6AF72A07FB3900F2EF18 /* Assets.xcassets in Resources */,
 				C03EC3A62B06670F00DB741E /* InfoPlist.strings in Resources */,
 				A1B2C3D42D00000700AA0007 /* iOS26-T9.cskin in Resources */,
+				A1B2C3D42D00000900AA0009 /* BundledSkins in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

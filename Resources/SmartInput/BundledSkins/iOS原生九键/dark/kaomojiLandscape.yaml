@@ -1,0 +1,353 @@
+# iOS 26 Native T9 Skin for Yuanshu / Hamster
+preeditHeight: 20
+toolbarHeight: 38
+keyboardHeight: 162
+
+_palette:
+  keyboardBg: &keyboardBg '#1B1B1D01'
+  dividerColor: &dividerColor '#FFFFFF1C'
+  charKeyBg: &charKeyBg '#FFFFFF2A'
+  charKeyHighlight: &charKeyHighlight '#FFFFFF47'
+  charKeyLowerEdge: &charKeyLowerEdge '#00000033'
+  funcKeyBg: &funcKeyBg '#FFFFFF1A'
+  funcKeyHighlight: &funcKeyHighlight '#FFFFFF33'
+  funcKeyLowerEdge: &funcKeyLowerEdge '#00000033'
+  accentKeyBg: &accentKeyBg '#0A84FF'
+  accentKeyHighlight: &accentKeyHighlight '#0066CC'
+  accentKeyLowerEdge: &accentKeyLowerEdge '#004C99'
+  disabledKeyBg: &disabledKeyBg '#FFFFFF14'
+  disabledKeyLowerEdge: &disabledKeyLowerEdge '#00000033'
+  textPrimary: &textPrimary '#FFFFFF'
+  textAccent: &textAccent '#FFFFFF'
+  textMuted: &textMuted '#AEAEB2'
+  textDisabled: &textDisabled '#8E8E93'
+  preferredPillBg: &preferredPillBg '#FFFFFF22'
+  pinyinHighlightBg: &pinyinHighlightBg '#FFFFFF24'
+  separatorColor: &separatorColor '#FFFFFF22'
+  hintPanelBg: &hintPanelBg '#38383AE6'
+  hintSelectedBg: &hintSelectedBg '#0A84FF'
+  hintShadow: &hintShadow '#00000055'
+
+areaBg:
+  buttonStyleType: geometry
+  normalColor: *keyboardBg
+
+transparentBg:
+  buttonStyleType: geometry
+  normalColor: '#00000000'
+  highlightColor: '#00000000'
+
+charKeyBg:
+  buttonStyleType: geometry
+  insets: { top: 2.5, left: 2.5, bottom: 2.5, right: 2.5 }
+  cornerRadius: 8
+  normalColor: *charKeyBg
+  highlightColor: *charKeyHighlight
+  normalLowerEdgeColor: *charKeyLowerEdge
+  highlightLowerEdgeColor: *charKeyLowerEdge
+  lowerEdgeHeight: 1
+
+funcKeyBg:
+  buttonStyleType: geometry
+  insets: { top: 2.5, left: 2.5, bottom: 2.5, right: 2.5 }
+  cornerRadius: 8
+  normalColor: *funcKeyBg
+  highlightColor: *funcKeyHighlight
+  normalLowerEdgeColor: *funcKeyLowerEdge
+  highlightLowerEdgeColor: *funcKeyLowerEdge
+  lowerEdgeHeight: 1
+
+keyStrikeAnim:
+  animationType: transform
+  holdUntilRelease: true
+  completePressOnTap: true
+  duration: 24
+  releaseDuration: 55
+  timing: easeOut
+  releaseTiming: [0.22, 1.12, 0.36, 1]
+  positionUnit: point
+  endPosition: { x: 0, y: 1.8 }
+  endScale: 0.97
+
+preeditStyle:
+  insets: { top: 2, left: 10, bottom: 2, right: 10 }
+  backgroundStyle: areaBg
+  foregroundStyle: preeditFg
+
+preeditFg:
+  fontSize: 15
+  fontWeight: regular
+  textColor: *textPrimary
+
+toolbarStyle:
+  backgroundStyle: areaBg
+
+toolbarLayout:
+  - HStack:
+      subviews:
+        - Cell: toolbarMenuBtn
+        - Cell: toolbarSpacer
+        - Cell: toolbarDismissBtn
+
+toolbarMenuBtn:
+  size: { width: 42 }
+  backgroundStyle: transparentBg
+  foregroundStyle: toolbarMenuIcon
+  action: { shortcut: '#keyboardMenu' }
+
+toolbarMenuIcon:
+  buttonStyleType: systemImage
+  systemImageName: { ios: line.3.horizontal, android: menu }
+  fontSize: 16
+  fontWeight: regular
+  normalColor: *textMuted
+  highlightColor: *textPrimary
+
+toolbarSpacer:
+  backgroundStyle: transparentBg
+  disabled: true
+
+toolbarDismissBtn:
+  size: { width: 42 }
+  backgroundStyle: transparentBg
+  foregroundStyle: expandChevronIcon
+  action: dismissKeyboard
+
+horizontalCandidatesStyle:
+  backgroundStyle: areaBg
+
+horizontalCandidatesLayout:
+  - HStack:
+      subviews:
+        - Cell: horizontalCandidatesCell
+        - Cell: candidateVertDivider
+        - Cell: expandFilterBtn
+
+horizontalCandidatesCell:
+  type: horizontalCandidates
+  maxColumns: 8
+  interCellSpacing: 6
+  insets: { top: 0, left: 3, bottom: 0, right: 0 }
+  candidateStyle: horizontalCandidateStyle
+
+horizontalCandidateStyle:
+  insets: { top: 4, left: 0, bottom: 5, right: 0 }
+  backgroundCornerRadius: 8
+  preferredBackgroundColor: *preferredPillBg
+  highlightBackgroundColor: *preferredPillBg
+  preferredTextColor: *textPrimary
+  preferredCommentColor: *textMuted
+  preferredIndexColor: *textMuted
+  textColor: *textPrimary
+  commentColor: *textMuted
+  indexColor: *textMuted
+  textFontSize: 17.5
+  textFontWeight: regular
+  commentFontSize: 11
+  indexFontSize: 11
+
+expandFilterBtn:
+  size: { width: 40 }
+  backgroundStyle: transparentBg
+  foregroundStyle: expandChevronIcon
+  action: { shortcut: '#candidateFilterPanelToggle' }
+
+candidateVertDivider:
+  size: { width: 1 }
+  backgroundStyle: candidateVertDividerBg
+  disabled: true
+
+candidateVertDividerBg:
+  buttonStyleType: geometry
+  insets: { top: 12, left: 0, bottom: 12, right: 0 }
+  normalColor: *dividerColor
+  highlightColor: *dividerColor
+
+expandChevronIcon:
+  buttonStyleType: systemImage
+  systemImageName: { ios: chevron.down, android: keyboard_arrow_down }
+  fontSize: 16
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textMuted
+
+candidateFilterPanelStyle:
+  fontSize: 17
+  normal:
+    textColor: '#FFFFFF'
+    backgroundColor: '#00000000'
+  selected:
+    textColor: '#FFFFFF'
+    backgroundColor: '#FFFFFF22'
+  pressed:
+    textColor: '#FFFFFF'
+    backgroundColor: '#FFFFFF33'
+  candidate:
+    fontSize: 20
+  stroke:
+    fontSize: 17
+  tool:
+    fontSize: 15
+    normal:
+      textColor: '#FFFFFF'
+      backgroundColor: '#00000000'
+    pressed:
+      textColor: '#FFFFFF'
+      backgroundColor: '#FFFFFF33'
+  heading:
+    fontSize: 13
+    normal:
+      textColor: '#AEAEB2'
+      backgroundColor: '#00000000'
+
+candidateContextMenu:
+  - name: 复制候选
+    action: { shortcut: '#copy' }
+  - name: 删词
+    action: { sendKeys: 'Shift+Delete' }
+
+keyboardStyle:
+  backgroundStyle: areaBg
+
+keyboardLayout:
+  - HStack:
+      style: kaoGridRowStyle
+      subviews:
+        - Cell: kaoCategoryList
+        - Cell: kaoSubGrid
+  - HStack:
+      style: kaoBottomRowStyle
+      subviews:
+        - Cell: keyReturn
+        - Cell: keyEmoji
+        - Cell: kaoSpaceButton
+        - Cell: kaoBackspaceButton
+
+kaoGridRowStyle:
+  size: { height: '3/4' }
+
+kaoBottomRowStyle:
+  size: { height: '1/4' }
+
+kaoCategoryList:
+  type: classifiedSymbols
+  size: { width: '1/5' }
+  insets: { top: 4, left: 4, bottom: 4, right: 4 }
+  maximumRow: 5
+  backgroundStyle: funcKeyBg
+  cellStyle: kaoCatCellStyle
+  dataSource: kaoCategories
+
+kaoCatCellStyle:
+  insets: { left: 2, right: 2 }
+  backgroundStyle: kaoCellBg
+  foregroundStyle: kaoCatCellFg
+
+kaoSubGrid:
+  type: subClassifiedSymbols
+  size: { width: '4/5' }
+  insets: { top: 4, left: 4, bottom: 4, right: 4 }
+  displaySeparatorLine: true
+  separatorLineColor: *separatorColor
+  maximumRow: 4
+  maximumColumn: 3
+  backgroundStyle: charKeyBg
+  cellStyle: kaoSubCellStyle
+
+kaoSubCellStyle:
+  backgroundStyle: kaoCellBg
+  foregroundStyle: kaoSubCellFg
+
+kaoCellBg:
+  buttonStyleType: geometry
+  cornerRadius: 4
+  normalColor: '#00000000'
+  highlightColor: *pinyinHighlightBg
+
+kaoCatCellFg:
+  buttonStyleType: text
+  fontSize: 15
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+kaoSubCellFg:
+  buttonStyleType: text
+  fontSize: 15
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+kaoCategories: ['常用', '开心', '卖萌', '无奈', '委屈', '动作']
+常用: ['^_^', '^-^', '^_−☆', '(*^▽^*)', '(｡ì _ í｡)', '(T_T)', '(>_<)', '(・ω・)ノ', '¯\\_(ツ)_/¯', '(￣▽￣)', 'o(╥﹏╥)o', '(ง •̀_•́)ง']
+开心: ['(*^▽^*)', '(≧▽≦)', '(o^^o)', '(⌒▽⌒)', 'ヽ(✿ﾟ▽ﾟ)ノ', '٩(˃̶͈̀௰˂̶͈́)و', '♪(´▽｀)', '(*ˉ︶ˉ*)', '(๑˃̵ᴗ˂̵)و']
+卖萌: ['(｡･ω･｡)', '(・ω・)', '(๑• . •๑)', '(=^･ω･^=)', '(ฅ´ω`ฅ)', '(´･ω･`)', '(⁎⁍̴̛ᴗ⁍̴̛⁎)', '(˶‾᷄ ⁻̫ ‾᷅˵)', '( ˘ ³˘)♥']
+无奈: ['¯\\_(ツ)_/¯', '(￣_￣|||)', '(-_-;)', '(¬_¬)', '(°_°)', '(;´д｀)', '(⊙_⊙;)', '(ー_ー)!!', '┐(´д`)┌']
+委屈: ['(T_T)', '(；д；)', 'o(╥﹏╥)o', '(ಥ_ಥ)', '(｡•́︿•̀｡)', '(´;ω;`)', '(ノД`)', '(つД`)ノ', '(இдஇ; )']
+动作: ['(・ω・)ノ', '(ง •̀_•́)ง', '(=ﾟωﾟ)ﾉ', '(づ￣ ³￣)づ', '(╯°□°）╯︵ ┻━┻', '┬─┬ノ( º _ ºノ)', 'm(_ _)m', '✧٩(ˊωˋ*)و✧', '(☞ﾟ∀ﾟ)☞']
+
+keyReturn:
+  size: { width: '1/5' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: keyReturnLabel
+  action: returnPrimaryKeyboard
+
+keyReturnLabel:
+  buttonStyleType: text
+  text: '返回'
+  fontSize: 15
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+keyEmoji:
+  size: { width: '1/5' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: keyEmojiIcon
+  action: { keyboardType: emojis }
+
+keyEmojiIcon:
+  buttonStyleType: systemImage
+  systemImageName: { ios: face.smiling, android: sentiment_satisfied }
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+kaoSpaceButton:
+  size: { width: '2/5' }
+  backgroundStyle: charKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: kaoSpaceLabel
+  action: space
+
+kaoSpaceLabel:
+  buttonStyleType: text
+  text: '空格'
+  fontSize: 15
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+kaoBackspaceButton:
+  size: { width: '1/5' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: kaoBackspaceIcon
+  action: backspace
+  repeatAction: backspace
+
+kaoBackspaceIcon:
+  buttonStyleType: systemImage
+  systemImageName: { ios: delete.left, android: backspace }
+  highlightSystemImageName: { ios: delete.left.fill, android: backspace }
+  fontSize: 19
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary

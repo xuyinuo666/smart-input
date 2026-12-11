@@ -1,0 +1,75 @@
+name: iOS原生九键
+author: zyu0090
+schemaVersion: 2
+
+pinyin:
+  phone:
+    portrait: pinyinPortrait
+    landscape: pinyinLandscape
+  pad:
+    portrait: pinyinLandscape
+    landscape: pinyinLandscape
+    floating: pinyinPortrait
+
+alphabetic:
+  phone:
+    portrait: alphabeticPortrait
+    landscape: alphabeticLandscape
+  pad:
+    portrait: alphabeticLandscape
+    landscape: alphabeticLandscape
+    floating: alphabeticPortrait
+
+numeric:
+  phone:
+    portrait: numericPortrait
+    landscape: numericLandscape
+  pad:
+    portrait: numericLandscape
+    landscape: numericLandscape
+    floating: numericPortrait
+
+symbolic:
+  phone:
+    portrait: symbolicPortrait
+    landscape: symbolicLandscape
+  pad:
+    portrait: symbolicLandscape
+    landscape: symbolicLandscape
+    floating: symbolicPortrait
+
+kaomoji:
+  phone:
+    portrait: kaomojiPortrait
+    landscape: kaomojiLandscape
+  pad:
+    portrait: kaomojiLandscape
+    landscape: kaomojiLandscape
+    floating: kaomojiPortrait
+
+abcNumeric:
+  phone:
+    portrait: abcNumericPortrait
+    landscape: abcNumericLandscape
+  pad:
+    portrait: abcNumericLandscape
+    landscape: abcNumericLandscape
+    floating: abcNumericPortrait
+
+abcSymbolic:
+  phone:
+    portrait: abcSymbolicPortrait
+    landscape: abcSymbolicLandscape
+  pad:
+    portrait: abcSymbolicLandscape
+    landscape: abcSymbolicLandscape
+    floating: abcSymbolicPortrait
+
+cnSymbolic:
+  phone:
+    portrait: cnSymbolicPortrait
+    landscape: cnSymbolicLandscape
+  pad:
+    portrait: cnSymbolicLandscape
+    landscape: cnSymbolicLandscape
+    floating: cnSymbolicPortrait
