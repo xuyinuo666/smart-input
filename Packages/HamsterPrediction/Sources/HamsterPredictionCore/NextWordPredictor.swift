@@ -970,7 +970,7 @@ public final class NextWordPredictor: @unchecked Sendable {
 
     // 3. Mixed-script / ASCII / digit `user_predictions` next-word lookup
     let mixedKeys = Self.extractContextKeys(from: mixedInfo.strippedSpaceTail)
-    for ctx in mixedKeys where !queriedUserContexts.contains(ctx) {
+    for ctx in mixedKeys where !Self.isAllCJK(ctx) && !queriedUserContexts.contains(ctx) {
       queriedUserContexts.insert(ctx)
       let exactHits = queryUserUnsafe(context: ctx, limit: limit, caseInsensitive: false)
       let hits = exactHits.isEmpty && !Self.isAllCJK(ctx)
