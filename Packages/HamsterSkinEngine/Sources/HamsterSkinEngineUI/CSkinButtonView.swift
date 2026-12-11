@@ -168,6 +168,18 @@ public final class CSkinButtonView: UIView {
 
   // MARK: - Touch Handling
 
+  public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    // Pure decorative/spacer disabled buttons (no action) should pass through touches so
+    // adjacent toolbar icons (≡ / ⌄) can claim expanded hit-testing near screen edges.
+    if resolvedState.disabled && resolvedState.action == nil {
+      return false
+    }
+    if !resolvedState.disabled && bounds.width > 0 && bounds.width <= 68 && bounds.height > 0 && bounds.height <= 64 {
+      return bounds.insetBy(dx: -10, dy: -8).contains(point)
+    }
+    return super.point(inside: point, with: event)
+  }
+
   public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
     // Disabled button silently swallows touch without visual/haptic/action feedback
     guard !resolvedState.disabled, let touch = touches.first else { return }

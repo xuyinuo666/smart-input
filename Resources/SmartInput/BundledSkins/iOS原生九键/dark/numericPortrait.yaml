@@ -138,7 +138,7 @@ toolbarTopSpacer:
   disabled: true
 
 toolbarMenuBtn:
-  size: { width: 42 }
+  size: { width: 60 }
   backgroundStyle: transparentBg
   foregroundStyle: toolbarMenuIcon
   action: { shortcut: '#keyboardMenu' }
@@ -156,7 +156,7 @@ toolbarSpacer:
   disabled: true
 
 toolbarDismissBtn:
-  size: { width: 42 }
+  size: { width: 60 }
   backgroundStyle: transparentBg
   foregroundStyle: expandChevronIcon
   action: dismissKeyboard

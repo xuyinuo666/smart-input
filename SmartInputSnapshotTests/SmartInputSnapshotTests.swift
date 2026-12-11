@@ -608,9 +608,10 @@ final class SmartInputSnapshotTests: XCTestCase {
     coordinator.presentQuickMenu(mode: .menu)
     XCTAssertTrue(skinView.isHidden, "CSkinKeyboardRootView must be hidden while SmartInputQuickMenuView overlay is active")
 
-    _ = layoutAndPump(view: controller.view, dark: false, targetWidth: Self.iPhoneProMaxWidth, targetHeight: 304)
+    let overlayMenu = try XCTUnwrap(controller.view.subviews.last(where: { $0 !== skinView && !$0.isHidden }))
+    _ = layoutAndPump(view: overlayMenu, dark: false, targetWidth: Self.iPhoneProMaxWidth, targetHeight: 304)
     renderLiquidGlassSnapshot(
-      keyboardView: controller.view,
+      keyboardView: overlayMenu,
       keyboardHeight: 304,
       dark: false,
       caption: "SmartInput Quick Menu (Zero Keyboard Bleed-Through)",
