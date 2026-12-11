@@ -392,7 +392,7 @@ public final class CSkinKeyboardRootView: UIView {
         }
         button.isHidden = false
         button.setImage(UIImage(systemName: cfg.systemImageName, withConfiguration: symbolCfg), for: .normal)
-        if let hex = cfg.tintColorHex, let parsed = CSkinColor.parse(hex) {
+        if let hex = cfg.tintColorHex, let parsed = CSkinColor(hexString: hex) {
           button.tintColor = parsed.uiColor
         } else {
           button.tintColor = defaultTint
