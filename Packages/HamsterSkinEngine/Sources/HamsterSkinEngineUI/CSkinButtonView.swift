@@ -44,6 +44,7 @@ public final class CSkinButtonView: UIView {
   private var isSpaceDragging = false
   private var lastSpaceDragX: CGFloat = 0
   private var spaceDragAccumulator: CGFloat = 0
+  private var lastSpaceDragEmitTime: TimeInterval = 0
 
   private var longPressTimer: Timer?
   private var repeatTimer: Timer?
@@ -240,13 +241,13 @@ public final class CSkinButtonView: UIView {
       let deltaX = pt.x - lastSpaceDragX
       lastSpaceDragX = pt.x
       spaceDragAccumulator += deltaX
-      let step = max(4, spaceDragSensitivity)
-      if abs(spaceDragAccumulator) >= step {
-        let chars = Int(spaceDragAccumulator / step)
-        if chars != 0 {
-          spaceDragAccumulator -= CGFloat(chars) * step
-          onSpaceDragOffset?(chars)
-        }
+      let step = max(12, spaceDragSensitivity)
+      let now = CACurrentMediaTime()
+      if abs(spaceDragAccumulator) >= step && (now - lastSpaceDragEmitTime) >= 0.04 {
+        let dir = spaceDragAccumulator > 0 ? 1 : -1
+        spaceDragAccumulator = 0
+        lastSpaceDragEmitTime = now
+        onSpaceDragOffset?(dir)
       }
       return
     }

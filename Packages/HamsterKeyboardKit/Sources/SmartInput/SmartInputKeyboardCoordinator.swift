@@ -369,6 +369,13 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     rawPreedit: String,
     candidates: [CandidateSuggestion]
   ) -> String {
+    // Always replace RIME's raw punctuator placeholder `〔` (triggered by T9 key `1`) with candidate 0 (`，`).
+    if rawPreedit == "〔" || rawPreedit.hasPrefix("〔") {
+      if let firstText = candidates.first?.text, !firstText.isEmpty {
+        return firstText
+      }
+      return "，"
+    }
     guard settings.inlinePreeditShowFirstCandidate else {
       return rawPreedit
     }
@@ -1290,7 +1297,27 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
     _ rootView: CSkinKeyboardRootView,
     didDragSpaceByCharacterOffset offset: Int
   ) {
-    controller?.adjustTextPosition(byCharacterOffset: offset)
+    guard offset != 0, let ctrl = controller else { return }
+    // Never call `adjustTextPosition` while active markedText / RIME composition is open;
+    // doing so corrupts UITextDocumentProxy's caret on iOS 26/27 and freezes editing.
+    if !ctrl.rimeContext.userInputKey.isEmpty {
+      flushPendingRimeCompositionSynchronously()
+      return
+    }
+    let proxy = ctrl.textDocumentProxy
+    if offset < 0 {
+      guard let before = proxy.documentContextBeforeInput, !before.isEmpty,
+            let lastChar = before.last
+      else { return }
+      let utf16Step = max(1, lastChar.utf16.count)
+      proxy.adjustTextPosition(byCharacterOffset: -utf16Step)
+    } else {
+      guard let after = proxy.documentContextAfterInput, !after.isEmpty,
+            let firstChar = after.first
+      else { return }
+      let utf16Step = max(1, firstChar.utf16.count)
+      proxy.adjustTextPosition(byCharacterOffset: utf16Step)
+    }
   }
 
   public func skinKeyboard(

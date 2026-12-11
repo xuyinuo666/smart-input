@@ -67,6 +67,16 @@ public class RimeContext {
   @MainActor
   public var t9UserInputKey: String {
     var preview = rimeContext?.composition.preedit ?? ""
+    // When T9 key `1` enters RIME punctuator mode, RIME emits raw placeholder `〔` while candidate 0 is `，`.
+    // Always surface candidate 0 (`，`) instead of `〔` so inline markedText matches the comma candidate.
+    if userInputKey == "1" || preview == "〔" || preview.hasPrefix("〔") {
+      if let first = rimeContext?.menu.candidates.first?.text, !first.isEmpty {
+        return first
+      }
+      if userInputKey == "1" {
+        return "，"
+      }
+    }
     if let highlightIndex = rimeContext?.menu.highlightedCandidateIndex,
        let candidates = rimeContext?.menu.candidates,
        highlightIndex < candidates.count
