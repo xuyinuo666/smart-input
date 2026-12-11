@@ -426,10 +426,22 @@ public final class CSkinKeyboardRootView: UIView {
     let tbBounds = toolbarContainer.bounds
     guard tbBounds.width > 0, tbBounds.height > 0 else { return }
 
-    // On T9 (`toolbarHeight == 84`), the bottom 52pt is the visual toolbar row while the full 84pt
-    // height is tappable. Offset the icon downward so it aligns with the 52pt row while keeping the
-    // full top-left / top-right 96x84pt area responsive on the first tap.
-    let topStripOffset = max(0, tbBounds.height - 52)
+    // On T9 (`topStripRowStyle` present), offset the icon downward by the effective top-strip height
+    // so it stays vertically centered in the candidate/toolbar row while the full height stays tappable.
+    let topStripOffset: CGFloat = {
+      if let layout = activeLayout {
+        let screenH = Double(window?.screen.bounds.height ?? UIScreen.main.bounds.height)
+        let baseToolbarH = layout.toolbarStyle != nil ? max(0, layout.toolbarHeight.resolve(screenHeight: screenH)) : 0
+        if let strip = CSkinLayoutCalculator.topStripAdjustment(
+          layout: layout,
+          baseToolbarHeight: baseToolbarH,
+          heightConfig: heightConfig
+        ) {
+          return CGFloat(strip.effectiveTopStripHeight)
+        }
+      }
+      return max(0, tbBounds.height - 52)
+    }()
     let hasRightPill = buttonView(named: "toolbarPinyinPillBtn") != nil
     let leftWidth: CGFloat = min(96, tbBounds.width * 0.28)
     let rightWidth: CGFloat = hasRightPill ? min(58, tbBounds.width * 0.16) : min(96, tbBounds.width * 0.28)
@@ -534,6 +546,27 @@ public final class CSkinKeyboardRootView: UIView {
     filterPanelView.frame = frames.expandedCandidatesFrame.cgRect
     hintOverlayView.frame = bounds
 
+    let baseToolbarH = layout.toolbarStyle != nil ? max(0, layout.toolbarHeight.resolve(screenHeight: screenH)) : 0
+    let toolbarOverrides: [String: Double]
+    if let strip = CSkinLayoutCalculator.topStripAdjustment(
+      layout: layout,
+      baseToolbarHeight: baseToolbarH,
+      heightConfig: heightConfig
+    ), abs(strip.delta) > 0.001 {
+      toolbarOverrides = [
+        "topStripRowStyle": strip.effectiveTopStripHeight,
+        "candidateRowStyle": strip.candidateRowHeight,
+      ]
+      for stripView in t9PinyinStripViews {
+        stripView.isHidden = strip.effectiveTopStripHeight < 1
+      }
+    } else {
+      toolbarOverrides = [:]
+      for stripView in t9PinyinStripViews {
+        stripView.isHidden = false
+      }
+    }
+
     layoutRegion(
       container: preeditContainer,
       regionStyle: layout.preeditStyle,
@@ -546,14 +579,16 @@ public final class CSkinKeyboardRootView: UIView {
       regionStyle: layout.toolbarStyle,
       layoutNodes: layout.toolbarLayout,
       layout: layout,
-      scale: scale
+      scale: scale,
+      containerHeightOverrides: toolbarOverrides
     )
     layoutRegion(
       container: horizontalCandidatesContainer,
       regionStyle: layout.horizontalCandidatesStyle,
       layoutNodes: layout.horizontalCandidatesLayout,
       layout: layout,
-      scale: scale
+      scale: scale,
+      containerHeightOverrides: toolbarOverrides
     )
     layoutRegion(
       container: keyboardContainer,
@@ -895,7 +930,8 @@ public final class CSkinKeyboardRootView: UIView {
     regionStyle: CSkinRegionStyle?,
     layoutNodes: [CSkinLayoutNode],
     layout: CSkinKeyboardLayout,
-    scale: Double
+    scale: Double,
+    containerHeightOverrides: [String: Double] = [:]
   ) {
     if let bgView = container.viewWithTag(999_001) {
       bgView.frame = container.bounds
@@ -908,7 +944,8 @@ public final class CSkinKeyboardRootView: UIView {
       in: innerRect,
       layout: layout,
       isSplit: runtimeContext.isSplit,
-      displayScale: scale
+      displayScale: scale,
+      containerHeightOverrides: containerHeightOverrides
     )
 
     let entries = placedCellsByRegion[ObjectIdentifier(container)] ?? []

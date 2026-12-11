@@ -199,6 +199,8 @@ public final class SmartInputKeyboardHeightViewController: UITableViewController
   private let portraitSlider = UISlider()
   private let landscapeValueLabel = UILabel()
   private let landscapeSlider = UISlider()
+  private let topStripValueLabel = UILabel()
+  private let topStripSlider = UISlider()
 
   public init(
     settingsStore: SmartInputSettingsStore = .shared,
@@ -233,18 +235,28 @@ public final class SmartInputKeyboardHeightViewController: UITableViewController
     landscapeSlider.value = Float(settings.keyboardHeightLandscapeOffset)
     landscapeSlider.addTarget(self, action: #selector(handleLandscapeChanged(_:)), for: .valueChanged)
 
+    topStripSlider.minimumValue = Float(SmartInputSettings.toolbarTopStripHeightOffsetRange.lowerBound)
+    topStripSlider.maximumValue = Float(SmartInputSettings.toolbarTopStripHeightOffsetRange.upperBound)
+    topStripSlider.value = Float(settings.toolbarTopStripHeightOffset)
+    topStripSlider.addTarget(self, action: #selector(handleTopStripChanged(_:)), for: .valueChanged)
+
     updateLabels()
   }
 
   private func updateLabels() {
     let p = Int(settings.keyboardHeightPortraitOffset.rounded())
     let l = Int(settings.keyboardHeightLandscapeOffset.rounded())
+    let t = Int(settings.toolbarTopStripHeightOffset.rounded())
+    let effectiveTop = max(0, 32 + t)
     portraitValueLabel.text = "竖屏高度偏移：\(p > 0 ? "+\(p)" : "\(p)") pt"
     landscapeValueLabel.text = "横屏高度偏移：\(l > 0 ? "+\(l)" : "\(l)") pt"
+    topStripValueLabel.text = effectiveTop == 0
+      ? "顶部拼音/留白栏：\(t) pt（已收起）"
+      : "顶部拼音/留白栏：\(t > 0 ? "+\(t)" : "\(t)") pt（约 \(effectiveTop) pt）"
   }
 
   public override func numberOfSections(in tableView: UITableView) -> Int {
-    3
+    4
   }
 
   public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -255,8 +267,16 @@ public final class SmartInputKeyboardHeightViewController: UITableViewController
     switch section {
     case 0: return "竖屏高度（-60 pt ~ +120 pt）"
     case 1: return "横屏高度（-40 pt ~ +80 pt）"
+    case 2: return "顶部拼音 / 留白栏高度（-32 pt ~ +30 pt）"
     default: return nil
     }
+  }
+
+  public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+    if section == 2 {
+      return "控制候选栏上方（九宫格拼音条/留白区域）的高度；调至 -32 pt 可完全收起该区域，不影响下方候选栏和按键区高度。"
+    }
+    return nil
   }
 
   public override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -265,6 +285,8 @@ public final class SmartInputKeyboardHeightViewController: UITableViewController
       return makeSliderCell(label: portraitValueLabel, slider: portraitSlider)
     case 1:
       return makeSliderCell(label: landscapeValueLabel, slider: landscapeSlider)
+    case 2:
+      return makeSliderCell(label: topStripValueLabel, slider: topStripSlider)
     default:
       let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
       cell.textLabel?.text = "恢复默认高度"
@@ -276,13 +298,15 @@ public final class SmartInputKeyboardHeightViewController: UITableViewController
 
   public override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     tableView.deselectRow(at: indexPath, animated: true)
-    if indexPath.section == 2 {
+    if indexPath.section == 3 {
       settings = settingsStore.update { s in
         s.keyboardHeightPortraitOffset = 0
         s.keyboardHeightLandscapeOffset = 0
+        s.toolbarTopStripHeightOffset = 0
       }
       portraitSlider.setValue(0, animated: true)
       landscapeSlider.setValue(0, animated: true)
+      topStripSlider.setValue(0, animated: true)
       updateLabels()
       delegate?.smartInputSettingsDidChange(settings)
     }
@@ -325,6 +349,13 @@ public final class SmartInputKeyboardHeightViewController: UITableViewController
   @objc private func handleLandscapeChanged(_ sender: UISlider) {
     let snapped = (Double(sender.value) / 2.0).rounded() * 2.0
     settings = settingsStore.update { $0.keyboardHeightLandscapeOffset = snapped }
+    updateLabels()
+    delegate?.smartInputSettingsDidChange(settings)
+  }
+
+  @objc private func handleTopStripChanged(_ sender: UISlider) {
+    let snapped = (Double(sender.value) / 2.0).rounded() * 2.0
+    settings = settingsStore.update { $0.toolbarTopStripHeightOffset = snapped }
     updateLabels()
     delegate?.smartInputSettingsDidChange(settings)
   }

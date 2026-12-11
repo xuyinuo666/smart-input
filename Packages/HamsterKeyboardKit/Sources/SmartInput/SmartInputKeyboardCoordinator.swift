@@ -644,7 +644,8 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       schemas: availableSchemas,
       currentSchemaId: ctrl.rimeContext.currentSchema?.schemaId,
       isPredictionEnabled: settings.enableNextWordPrediction,
-      currentHeightOffset: currentOrientationHeightOffset()
+      currentHeightOffset: currentOrientationHeightOffset(),
+      currentTopStripOffset: settings.toolbarTopStripHeightOffset
     )
     menu.onSelectToolbarAction = { [weak self] action in
       self?.handleEnhancedToolbarAction(action)
@@ -682,6 +683,26 @@ public final class SmartInputKeyboardCoordinator: NSObject {
         self.applyOriginalKeyboardHeightOffsetIfNeeded(in: host)
       }
       menu?.updateHeightOffset(0)
+    }
+    menu.onAdjustTopStripDelta = { [weak self, weak menu] delta in
+      guard let self = self else { return }
+      self.settings = self.settingsStore.update { s in
+        s.toolbarTopStripHeightOffset += delta
+      }
+      if let skinView = self.skinRootView {
+        self.applySettingsToSkinView(skinView)
+      }
+      menu?.updateTopStripOffset(self.settings.toolbarTopStripHeightOffset)
+    }
+    menu.onResetTopStrip = { [weak self, weak menu] in
+      guard let self = self else { return }
+      self.settings = self.settingsStore.update { s in
+        s.toolbarTopStripHeightOffset = 0
+      }
+      if let skinView = self.skinRootView {
+        self.applySettingsToSkinView(skinView)
+      }
+      menu?.updateTopStripOffset(0)
     }
     menu.onDismiss = { [weak self] in
       self?.dismissActiveOverlay()
@@ -986,7 +1007,8 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   private func applySettingsToSkinView(_ root: CSkinKeyboardRootView) {
     root.heightConfig = KeyboardHeightConfig(
       portraitOffset: settings.keyboardHeightPortraitOffset,
-      landscapeOffset: settings.keyboardHeightLandscapeOffset
+      landscapeOffset: settings.keyboardHeightLandscapeOffset,
+      topStripOffset: settings.toolbarTopStripHeightOffset
     )
     root.inlineInputMode = controller?.keyboardContext.enableEmbeddedInputMode ?? true
     root.hideFirstCandidate = settings.hideFirstCandidateInBar

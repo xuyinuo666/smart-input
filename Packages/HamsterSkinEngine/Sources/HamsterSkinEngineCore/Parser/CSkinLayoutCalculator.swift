@@ -65,6 +65,36 @@ public struct CSkinPlacedHintGrid: Equatable, Sendable {
 
 /// Pure-Swift deterministic layout geometry calculator for Schema v2 skins.
 public enum CSkinLayoutCalculator {
+  public struct TopStripAdjustment: Equatable, Sendable {
+    public let baseTopStripHeight: Double
+    public let effectiveTopStripHeight: Double
+    public let candidateRowHeight: Double
+    public let delta: Double
+  }
+
+  /// Computes adjusted heights for skins that define `topStripRowStyle` (e.g. `iOS26-T9` top pinyin/spacer strip),
+  /// keeping `candidateRowStyle` fixed at its base height while expanding or collapsing only the top strip.
+  public static func topStripAdjustment(
+    layout: CSkinKeyboardLayout,
+    baseToolbarHeight: Double,
+    heightConfig: KeyboardHeightConfig
+  ) -> TopStripAdjustment? {
+    guard baseToolbarHeight > 0,
+          let topStripDim = layout.containerSizes["topStripRowStyle"]?.height
+    else {
+      return nil
+    }
+    let baseTopH = max(0, topStripDim.resolve(parentSpan: baseToolbarHeight))
+    let effectiveTopH = heightConfig.effectiveTopStripHeight(baseHeight: baseTopH)
+    let candidateRowH = max(0, baseToolbarHeight - baseTopH)
+    return TopStripAdjustment(
+      baseTopStripHeight: baseTopH,
+      effectiveTopStripHeight: effectiveTopH,
+      candidateRowHeight: candidateRowH,
+      delta: effectiveTopH - baseTopH
+    )
+  }
+
   /// Calculates the 3 stacked region frames (`preedit`, `toolbar`, `keyboard`).
   public static func calculateRegionFrames(
     layout: CSkinKeyboardLayout,
@@ -76,7 +106,13 @@ public enum CSkinLayoutCalculator {
   ) -> CSkinRegionFrames {
     let rawPreeditH = inlineInputMode ? 0 : layout.preeditHeight.resolve(screenHeight: screenHeight)
     let preeditH = (layout.preeditStyle != nil && !inlineInputMode) ? max(0, rawPreeditH) : 0
-    let toolbarH = layout.toolbarStyle != nil ? max(0, layout.toolbarHeight.resolve(screenHeight: screenHeight)) : 0
+    let baseToolbarH = layout.toolbarStyle != nil ? max(0, layout.toolbarHeight.resolve(screenHeight: screenHeight)) : 0
+    let toolbarH: Double
+    if let strip = topStripAdjustment(layout: layout, baseToolbarHeight: baseToolbarH, heightConfig: heightConfig) {
+      toolbarH = max(0, baseToolbarH + strip.delta)
+    } else {
+      toolbarH = baseToolbarH
+    }
     let baseKeyboardH = layout.keyboardStyle != nil ? max(0, layout.keyboardHeight.resolve(screenHeight: screenHeight)) : 0
     let keyboardH = baseKeyboardH > 0
       ? heightConfig.effectiveKeyboardHeight(baseHeight: baseKeyboardH, orientation: orientation)
@@ -103,7 +139,8 @@ public enum CSkinLayoutCalculator {
     in containerRect: CSkinRect,
     layout: CSkinKeyboardLayout,
     isSplit: Bool = false,
-    displayScale: Double = 3.0
+    displayScale: Double = 3.0,
+    containerHeightOverrides: [String: Double] = [:]
   ) -> [CSkinPlacedCell] {
     guard !nodes.isEmpty, !containerRect.isEmpty else { return [] }
     let rootVertical: Bool
@@ -120,6 +157,7 @@ public enum CSkinLayoutCalculator {
       layout: layout,
       isSplit: isSplit,
       displayScale: max(1.0, displayScale),
+      containerHeightOverrides: containerHeightOverrides,
       into: &result
     )
     return result
@@ -272,6 +310,7 @@ public enum CSkinLayoutCalculator {
     layout: CSkinKeyboardLayout,
     isSplit: Bool,
     displayScale: Double,
+    containerHeightOverrides: [String: Double],
     into result: inout [CSkinPlacedCell]
   ) {
     let total = vertical ? rect.height : rect.width
@@ -279,6 +318,17 @@ public enum CSkinLayoutCalculator {
     rawSizes.reserveCapacity(nodes.count)
 
     for node in nodes {
+      if vertical {
+        switch node {
+        case .hStack(let style, _), .vStack(let style, _):
+          if let styleName = style, let overrideH = containerHeightOverrides[styleName] {
+            rawSizes.append(max(0, overrideH))
+            continue
+          }
+        case .cell:
+          break
+        }
+      }
       let sizeSpec: CSkinSize?
       switch node {
       case .cell(let name):
@@ -327,6 +377,7 @@ public enum CSkinLayoutCalculator {
           layout: layout,
           isSplit: isSplit,
           displayScale: displayScale,
+          containerHeightOverrides: containerHeightOverrides,
           into: &result
         )
       case .vStack(_, let subviews):
@@ -337,6 +388,7 @@ public enum CSkinLayoutCalculator {
           layout: layout,
           isSplit: isSplit,
           displayScale: displayScale,
+          containerHeightOverrides: containerHeightOverrides,
           into: &result
         )
       }

@@ -18,6 +18,8 @@ final class SmartInputQuickMenuView: UIView {
   var onSelectSchema: ((RimeSchema) -> Void)?
   var onAdjustHeightDelta: ((Double) -> Void)?
   var onResetHeight: (() -> Void)?
+  var onAdjustTopStripDelta: ((Double) -> Void)?
+  var onResetTopStrip: (() -> Void)?
   var onDismiss: (() -> Void)?
 
   private var mode: Mode
@@ -27,6 +29,7 @@ final class SmartInputQuickMenuView: UIView {
   private let currentSchemaId: String?
   private var isPredictionEnabled: Bool
   private var currentHeightOffset: Double
+  private var currentTopStripOffset: Double
 
   private let headerBar = UIView()
   private let backButton = UIButton(type: .system)
@@ -41,7 +44,8 @@ final class SmartInputQuickMenuView: UIView {
     schemas: [RimeSchema],
     currentSchemaId: String?,
     isPredictionEnabled: Bool,
-    currentHeightOffset: Double
+    currentHeightOffset: Double,
+    currentTopStripOffset: Double = 0
   ) {
     self.mode = mode
     self.theme = theme
@@ -50,6 +54,7 @@ final class SmartInputQuickMenuView: UIView {
     self.currentSchemaId = currentSchemaId
     self.isPredictionEnabled = isPredictionEnabled
     self.currentHeightOffset = currentHeightOffset
+    self.currentTopStripOffset = currentTopStripOffset
     super.init(frame: .zero)
     setupViews()
     rebuildContent()
@@ -119,6 +124,13 @@ final class SmartInputQuickMenuView: UIView {
 
   func updateHeightOffset(_ offset: Double) {
     currentHeightOffset = offset
+    if mode == .heightAdjuster {
+      rebuildContent()
+    }
+  }
+
+  func updateTopStripOffset(_ offset: Double) {
+    currentTopStripOffset = offset
     if mode == .heightAdjuster {
       rebuildContent()
     }
@@ -267,6 +279,38 @@ final class SmartInputQuickMenuView: UIView {
     row.addArrangedSubview(resetBtn)
     row.addArrangedSubview(plusBtn)
     contentStack.addArrangedSubview(row)
+
+    let topVal = Int(currentTopStripOffset.rounded())
+    let effectiveTop = max(0, 32 + topVal)
+    let topSigned = topVal > 0 ? "+\(topVal) pt" : "\(topVal) pt"
+    let topReadout = UILabel()
+    topReadout.text = effectiveTop == 0
+      ? "顶部拼音/留白栏：\(topSigned)（已收起）"
+      : "顶部拼音/留白栏：\(topSigned)（约 \(effectiveTop) pt）"
+    topReadout.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
+    topReadout.textColor = theme.primaryTextColor
+    topReadout.textAlignment = .center
+    contentStack.addArrangedSubview(topReadout)
+
+    let topRow = UIStackView()
+    topRow.axis = .horizontal
+    topRow.distribution = .fillEqually
+    topRow.spacing = 10
+
+    let topMinusBtn = makeHeightButton(title: "-4 pt") { [weak self] in
+      self?.onAdjustTopStripDelta?(-4)
+    }
+    let topResetBtn = makeHeightButton(title: "恢复默认") { [weak self] in
+      self?.onResetTopStrip?()
+    }
+    let topPlusBtn = makeHeightButton(title: "+4 pt") { [weak self] in
+      self?.onAdjustTopStripDelta?(4)
+    }
+
+    topRow.addArrangedSubview(topMinusBtn)
+    topRow.addArrangedSubview(topResetBtn)
+    topRow.addArrangedSubview(topPlusBtn)
+    contentStack.addArrangedSubview(topRow)
   }
 
   private func makeHeightButton(title: String, handler: @escaping () -> Void) -> UIButton {
