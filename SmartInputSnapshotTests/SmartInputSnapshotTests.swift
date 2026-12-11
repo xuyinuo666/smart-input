@@ -512,7 +512,7 @@ final class SmartInputSnapshotTests: XCTestCase {
   // MARK: - Test 7: Inline Typing 'ni h' (Top Horizontal Pinyin Strip, Zero Extra Preedit Gap)
 
   func test07_IOS26T9InlineTypingNiHMatchesNativeImage2() throws {
-    let pkg = try loadBundledIOS26T9Skin()
+    let pkg = try loadBundledIOS26T9Package()
     let skinView = CSkinKeyboardRootView(frame: CGRect(x: 0, y: 0, width: Self.iPhoneProMaxWidth, height: 304))
     skinView.inlineInputMode = true
     skinView.hideFirstCandidate = false
@@ -541,15 +541,16 @@ final class SmartInputSnapshotTests: XCTestCase {
     skinView.updateCandidates(items, t9PinyinSyllables: ["ni", "mi", "n", "m"], preeditText: "ni h", isComposing: true)
 
     _ = layoutAndPump(view: skinView, dark: false, targetWidth: Self.iPhoneProMaxWidth, targetHeight: skinView.preferredTotalHeight)
-    XCTAssertEqual(skinView.preeditBarView?.frame.height ?? 0, 0, accuracy: 0.5, "Inline mode must not add extra blank preedit row above top pinyin strip")
+    XCTAssertEqual(skinView.preeditBarView.frame.height, 0, accuracy: 0.5, "Inline mode must not add extra blank preedit row above top pinyin strip")
     let pinyinStrip = try XCTUnwrap(skinView.activeT9PinyinStripView)
     XCTAssertFalse(pinyinStrip.isHidden)
     XCTAssertLessThan(pinyinStrip.frame.minY, 4.0, "Top horizontal pinyin strip (ni mi n m) must sit directly at the top of the keyboard")
 
-    renderAndSave(
+    renderLiquidGlassSnapshot(
       keyboardView: skinView,
+      keyboardHeight: skinView.preferredTotalHeight,
       dark: false,
-      title: "ni h",
+      caption: "ni h (iPhone 17 Pro Max · iOS 26 SDK)",
       fileName: "07_ios26_t9_inline_ni_h_native_match.png"
     )
   }
