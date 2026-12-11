@@ -38,6 +38,10 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
 
   override open func viewDidLoad() {
     super.viewDidLoad()
+    view.isOpaque = false
+    view.backgroundColor = .clear
+    inputView?.isOpaque = false
+    inputView?.backgroundColor = .clear
     // setupInitialWidth()
     // setupLocaleObservation()
     // setupNextKeyboardBehavior()
@@ -51,6 +55,10 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
 
   override open func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
+    view.isOpaque = false
+    view.backgroundColor = .clear
+    inputView?.isOpaque = false
+    inputView?.backgroundColor = .clear
     setupRIME()
     viewWillSetupKeyboard()
     viewWillSyncWithContext()

@@ -251,6 +251,7 @@ public final class CSkinAssetCache {
 /// solid or gradient fill, border, and shadow while preserving exact alpha (including `alpha=01`).
 public final class CSkinGeometryLayerView: UIView {
   private let lowerEdgeLayer = CALayer()
+  private let lowerEdgeMaskLayer = CAShapeLayer()
   private let fillLayer = CALayer()
   private var gradientLayer: CAGradientLayer?
   private var currentStyle: CSkinGeometryStyle?
@@ -263,6 +264,7 @@ public final class CSkinGeometryLayerView: UIView {
     backgroundColor = .clear
 
     lowerEdgeLayer.cornerCurve = .continuous
+    lowerEdgeMaskLayer.fillRule = .evenOdd
     fillLayer.cornerCurve = .continuous
     layer.addSublayer(lowerEdgeLayer)
     layer.addSublayer(fillLayer)
@@ -293,33 +295,73 @@ public final class CSkinGeometryLayerView: UIView {
     let cornerRadius = CGFloat(style.cornerRadius ?? 0)
     let edgeHeight = CGFloat(max(0, style.lowerEdgeHeight))
 
-    // Lower 3D edge (skip if nil or fully transparent #00000000)
+    // Active fill & opacity check (for translucent dark-mode glass keycaps & topDividerStripBg)
+    let activeFill = (isHighlightedState ? style.highlightColor : nil) ?? style.normalColor
+    let isFillOpaque: Bool
+    switch activeFill {
+    case .solid(let color):
+      isFillOpaque = (color.alpha == 0xFF)
+    case .gradient(let colors) where !colors.isEmpty:
+      isFillOpaque = colors.allSatisfy { $0.alpha == 0xFF }
+    default:
+      isFillOpaque = false
+    }
+
+    // Lower 3D edge / bottom hairline divider (skip if nil or fully transparent #00000000).
+    // Never bleed full-height edge fill behind translucent glass fills or alpha=01 strips!
     let edgeColor = (isHighlightedState ? style.highlightLowerEdgeColor : nil) ?? style.normalLowerEdgeColor
-    if let edgeColor = edgeColor, !edgeColor.isFullyTransparent, edgeHeight > 0 {
+    if let edgeColor = edgeColor, !edgeColor.isFullyTransparent, edgeHeight > 0, !bounds.isEmpty {
       lowerEdgeLayer.isHidden = false
-      lowerEdgeLayer.frame = CGRect(
-        x: bounds.origin.x,
-        y: bounds.origin.y + edgeHeight,
-        width: bounds.width,
-        height: bounds.height
-      )
-      lowerEdgeLayer.cornerRadius = cornerRadius
       lowerEdgeLayer.backgroundColor = edgeColor.uiColor.cgColor
+      if cornerRadius <= 0 {
+        lowerEdgeLayer.mask = nil
+        lowerEdgeLayer.cornerRadius = 0
+        lowerEdgeLayer.frame = CGRect(
+          x: bounds.origin.x,
+          y: bounds.maxY - edgeHeight,
+          width: bounds.width,
+          height: edgeHeight
+        )
+      } else {
+        lowerEdgeLayer.cornerRadius = cornerRadius
+        lowerEdgeLayer.frame = CGRect(
+          x: bounds.origin.x,
+          y: bounds.origin.y + edgeHeight,
+          width: bounds.width,
+          height: bounds.height
+        )
+        if isFillOpaque {
+          lowerEdgeLayer.mask = nil
+        } else {
+          lowerEdgeMaskLayer.frame = lowerEdgeLayer.bounds
+          let maskPath = UIBezierPath(rect: lowerEdgeLayer.bounds.insetBy(dx: -1, dy: -1))
+          let cutoutRect = CGRect(x: 0, y: -edgeHeight, width: bounds.width, height: bounds.height)
+          maskPath.append(UIBezierPath(roundedRect: cutoutRect, cornerRadius: cornerRadius))
+          lowerEdgeMaskLayer.path = maskPath.cgPath
+          lowerEdgeLayer.mask = lowerEdgeMaskLayer
+        }
+      }
     } else {
       lowerEdgeLayer.isHidden = true
+      lowerEdgeLayer.mask = nil
     }
 
     // Main cap frame
     fillLayer.frame = bounds
     fillLayer.cornerRadius = cornerRadius
 
-    // Fill: solid or gradient
-    let activeFill = (isHighlightedState ? style.highlightColor : nil) ?? style.normalColor
+    // Fill: solid or gradient.
+    // iOS 26 Liquid Glass sentinel (`alpha == 0x01`, e.g. `#D0D3DB01` / `#1B1B1D01`) renders
+    // as literal `.clear` so zero 1-LSB rectangular seam appears over Apple's rounded glass platter.
     switch activeFill {
     case .solid(let color):
       gradientLayer?.removeFromSuperlayer()
       gradientLayer = nil
-      fillLayer.backgroundColor = color.uiColor.cgColor
+      if color.isLiquidGlassPassThrough || color.isFullyTransparent {
+        fillLayer.backgroundColor = UIColor.clear.cgColor
+      } else {
+        fillLayer.backgroundColor = color.uiColor.cgColor
+      }
 
     case .gradient(let colors) where !colors.isEmpty:
       fillLayer.backgroundColor = UIColor.clear.cgColor

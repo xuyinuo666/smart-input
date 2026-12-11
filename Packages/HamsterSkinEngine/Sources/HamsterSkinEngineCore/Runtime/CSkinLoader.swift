@@ -335,11 +335,11 @@ public enum CSkinLoader {
     }
 
     if fm.fileExists(atPath: finalDir.path) {
-      if overwrite {
-        try fm.removeItem(at: finalDir)
-      } else {
-        return try loadDirectory(at: finalDir, isBundled: isBundled, validateAllPairs: true)
+      if !overwrite, let existing = try? loadDirectory(at: finalDir, isBundled: isBundled, validateAllPairs: true) {
+        return existing
       }
+      // Overwrite requested OR existing directory is corrupted/incomplete -> self-heal cleanly
+      try fm.removeItem(at: finalDir)
     }
 
     try fm.copyItem(at: stagedSkinDir, to: finalDir)
@@ -360,8 +360,16 @@ public final class CSkinManager: @unchecked Sendable {
   }
 
   /// Ensures storage directory exists and installs any bundled `.cskin` archives if not yet extracted.
+  /// When `overwrite == false`, skips re-extracting if a valid skin matching the archive name is already installed.
   @discardableResult
   public func installBundledSkinIfNeeded(archiveURL: URL, overwrite: Bool = false) throws -> CSkinPackage {
+    if !overwrite {
+      let baseName = archiveURL.deletingPathExtension().lastPathComponent
+      if let existing = try? loadSkin(named: baseName) {
+        return existing
+      }
+    }
+
     let pkg = try CSkinLoader.extractArchive(
       at: archiveURL,
       into: storageDirectoryURL,
@@ -370,8 +378,57 @@ public final class CSkinManager: @unchecked Sendable {
     )
     lock.lock()
     loadedPackages[pkg.metadata.folderName] = pkg
+    loadedPackages[pkg.metadata.displayName] = pkg
     lock.unlock()
     return pkg
+  }
+
+  /// Loads `identifier` from `storageDirectoryURL`; if missing and `bundledArchiveURL` is provided,
+  /// installs it into `storageDirectoryURL`, automatically falling back to a writable local directory
+  /// (`fallbackStorageDirectoryURL`, defaulting to `Caches/SmartInputSkins/` or `tmp/SmartInputSkins/`)
+  /// when running inside a read-only iOS `.appex` sandbox.
+  @discardableResult
+  public func loadOrInstallSkin(
+    named identifier: String,
+    bundledArchiveURL: URL?,
+    fallbackStorageDirectoryURL: URL? = nil
+  ) throws -> CSkinPackage {
+    if let existing = try? loadSkin(named: identifier) {
+      return existing
+    }
+
+    guard let archiveURL = bundledArchiveURL,
+          FileManager.default.fileExists(atPath: archiveURL.path)
+    else {
+      throw CSkinLoaderError.archiveNotFound(identifier)
+    }
+
+    if let installed = try? installBundledSkinIfNeeded(archiveURL: archiveURL, overwrite: false) {
+      return installed
+    }
+
+    let fallbackDir = fallbackStorageDirectoryURL ?? Self.defaultWritableFallbackDirectory()
+    let fallbackManager = CSkinManager(storageDirectoryURL: fallbackDir)
+    if let existingFallback = try? fallbackManager.loadSkin(named: identifier) {
+      lock.lock()
+      loadedPackages[identifier] = existingFallback
+      loadedPackages[existingFallback.metadata.folderName] = existingFallback
+      lock.unlock()
+      return existingFallback
+    }
+
+    let extracted = try fallbackManager.installBundledSkinIfNeeded(archiveURL: archiveURL, overwrite: true)
+    lock.lock()
+    loadedPackages[identifier] = extracted
+    loadedPackages[extracted.metadata.folderName] = extracted
+    lock.unlock()
+    return extracted
+  }
+
+  private static func defaultWritableFallbackDirectory() -> URL {
+    let fm = FileManager.default
+    let base = fm.urls(for: .cachesDirectory, in: .userDomainMask).first ?? fm.temporaryDirectory
+    return base.appendingPathComponent("SmartInputSkins", isDirectory: true)
   }
 
   /// Imports a user-selected `.cskin` archive (e.g. from `UIDocumentPickerViewController` or AirDrop).
@@ -431,11 +488,13 @@ public final class CSkinManager: @unchecked Sendable {
     }
 
     // Fallback: scan installed skins for display name match or well-known alias
+    let lowerId = identifier.lowercased()
+    let isIOS26T9Alias = (lowerId == "ios26-t9" || identifier == "iOS原生九键")
     let installed = listInstalledSkins()
     if let match = installed.first(where: {
       $0.folderName == identifier
         || $0.displayName == identifier
-        || (identifier == "iOS26-T9" && ($0.folderName == "iOS原生九键" || $0.displayName == "iOS原生九键"))
+        || (isIOS26T9Alias && ($0.folderName == "iOS原生九键" || $0.displayName == "iOS原生九键" || $0.folderName.lowercased() == "ios26-t9"))
     }) {
       let pkg = try CSkinLoader.loadDirectory(at: match.directoryURL, validateAllPairs: true)
       lock.lock()

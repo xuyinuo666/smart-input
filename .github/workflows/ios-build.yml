@@ -9,44 +9,16 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ios-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  swift-package-tests:
-    name: Pure-Swift Package Tests
-    runs-on: macos-15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Environment Info
-        run: |
-          swift --version
-
-      - name: Run swift test on pure-Swift local packages
-        run: |
-          set -euo pipefail
-          FOUND=0
-          for manifest in Packages/*/Package.swift; do
-            [ -f "$manifest" ] || continue
-            pkg_dir=$(dirname "$manifest")
-            # Existing Hamster packages target iOS/UIKit only; any newly added pure-Swift
-            # local package supporting macOS (declares .macOS(...) or has no .iOS(...) limit)
-            # is automatically tested here via `swift test`.
-            if grep -q '\.macOS(' "$manifest" || ! grep -q '\.iOS(' "$manifest"; then
-              echo "=== Running swift test in $pkg_dir ==="
-              (cd "$pkg_dir" && swift test)
-              FOUND=1
-            fi
-          done
-          if [ "$FOUND" -eq 0 ]; then
-            echo "No macOS-testable pure-Swift local packages found yet; skipping."
-          fi
-
   ios-build:
-    name: Build iOS App & Unsigned IPA
+    name: Test, Build Unsigned IPA & Publish ESign Source
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -58,6 +30,23 @@ jobs:
           xcode-select -p
           xcodebuild -version
           swift --version
+
+      - name: Run Pure-Swift Local Package Tests
+        run: |
+          set -euo pipefail
+          FOUND=0
+          for manifest in Packages/*/Package.swift; do
+            [ -f "$manifest" ] || continue
+            pkg_dir=$(dirname "$manifest")
+            if grep -q '\.macOS(' "$manifest" || ! grep -q '\.iOS(' "$manifest"; then
+              echo "=== Running swift test in $pkg_dir ==="
+              (cd "$pkg_dir" && swift test)
+              FOUND=1
+            fi
+          done
+          if [ "$FOUND" -eq 0 ]; then
+            echo "No macOS-testable pure-Swift local packages found; skipping."
+          fi
 
       - name: Cache SwiftPM SourcePackages
         uses: actions/cache@v4
@@ -108,13 +97,16 @@ jobs:
             \( -name "_CodeSignature" -o -name "embedded.mobileprovision" -o -name "SC_Info" \) \
             -exec rm -rf {} +
 
-          # Verify clean structure & bundled SmartInput resources (bundled once in Hamster.app, not duplicated in .appex)
+          # Verify clean structure & bundled SmartInput resources
+          # (large predict.sqlite stays in Hamster.app/SmartInput only; tiny 146KB iOS26-T9.cskin is also in .appex for 100% offline/no-Full-Access reliability)
           test -z "$(find build/ipa/Payload/Hamster.app \( -name '_CodeSignature' -o -name 'embedded.mobileprovision' \))"
           test -f build/ipa/Payload/Hamster.app/SmartInput/Skins/iOS26-T9.cskin
           test -f build/ipa/Payload/Hamster.app/SmartInput/Prediction/predict.sqlite
           test -f build/ipa/Payload/Hamster.app/SmartInput/RimePatches/ios_t9_punct.lua
           test -f build/ipa/Payload/Hamster.app/SmartInput/RimePatches/t9.custom.yaml
+          test -f build/ipa/Payload/Hamster.app/PlugIns/HamsterKeyboard.appex/iOS26-T9.cskin
           test ! -d build/ipa/Payload/Hamster.app/PlugIns/HamsterKeyboard.appex/SmartInput
+
           echo "=== Inspecting built binaries, plists & bundled resources ==="
           file build/ipa/Payload/Hamster.app/Hamster
           file build/ipa/Payload/Hamster.app/PlugIns/HamsterKeyboard.appex/HamsterKeyboard
@@ -132,3 +124,155 @@ jobs:
           path: build/SmartInput-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub Release & Update ESign Software Source (esign-repo)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          VERSION="3.0.${GITHUB_RUN_NUMBER}"
+          TAG="v${VERSION}"
+          IPA_PATH="build/SmartInput-unsigned.ipa"
+          ICON_SRC="Hamster/Assets/Assets.xcassets/AppIcon.appiconset/Icon-App-iTunes.png"
+          IPA_SIZE=$(stat -f%z "$IPA_PATH")
+          VERSION_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          COMMIT_SUBJECT=$(git log -1 --pretty=%s)
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/SmartInput-unsigned.ipa"
+          ICON_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/esign-repo/AppIcon.png"
+          SOURCE_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/esign-repo/esign-repo.json"
+
+          test -f "$IPA_PATH"
+          test -f "$ICON_SRC"
+
+          RELEASE_NOTES="SmartInput ${TAG} (${SHORT_SHA})
+
+          - 内置默认启用 iOS 26 原生九键（iOS26-T9）Liquid Glass 透明皮肤（开箱即用，支持无完全访问权限/全能签重签名降级加载）
+          - 修复 iOS 26 圆角毛玻璃顶部与底部灰条及工具栏图标对齐
+          - 补全原版仓输入法九宫格左侧 22 个常用中英文符号
+          - 内置离线词频联想、本地剪贴板与验证码识别、常用语、Emoji 与颜文字面板
+          - 变更说明：${COMMIT_SUBJECT}
+
+          全能签（ESign）软件源链接：
+          ${SOURCE_URL}"
+
+          if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${IPA_PATH}#SmartInput-unsigned.ipa" "${ICON_SRC}#AppIcon.png" --repo "${GITHUB_REPOSITORY}" --clobber
+            gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "SmartInput ${TAG}" --notes "$RELEASE_NOTES" --latest
+          else
+            gh release create "$TAG" \
+              "${IPA_PATH}#SmartInput-unsigned.ipa" \
+              "${ICON_SRC}#AppIcon.png" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "SmartInput ${TAG}" \
+              --notes "$RELEASE_NOTES" \
+              --latest
+          fi
+
+          # Fetch existing esign-repo.json if the esign-repo branch already exists to preserve version history
+          PREV_JSON="build/prev-esign-repo.json"
+          rm -f "$PREV_JSON"
+          curl -fsSL "$SOURCE_URL" -o "$PREV_JSON" || true
+
+          VERSION="$VERSION" \
+          TAG="$TAG" \
+          IPA_SIZE="$IPA_SIZE" \
+          VERSION_DATE="$VERSION_DATE" \
+          SHORT_SHA="$SHORT_SHA" \
+          COMMIT_SUBJECT="$COMMIT_SUBJECT" \
+          DOWNLOAD_URL="$DOWNLOAD_URL" \
+          ICON_URL="$ICON_URL" \
+          SOURCE_URL="$SOURCE_URL" \
+          PREV_JSON="$PREV_JSON" \
+          python3 - <<'PY'
+          import json, os
+
+          version = os.environ["VERSION"]
+          version_date = os.environ["VERSION_DATE"]
+          ipa_size = int(os.environ["IPA_SIZE"])
+          short_sha = os.environ["SHORT_SHA"]
+          commit_subject = os.environ["COMMIT_SUBJECT"]
+          download_url = os.environ["DOWNLOAD_URL"]
+          icon_url = os.environ["ICON_URL"]
+          source_url = os.environ["SOURCE_URL"]
+          prev_path = os.environ["PREV_JSON"]
+
+          version_desc = f"SmartInput v{version} ({short_sha})：{commit_subject}。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。"
+
+          current_version_entry = {
+              "version": version,
+              "date": version_date,
+              "localizedDescription": version_desc,
+              "downloadURL": download_url,
+              "size": ipa_size,
+          }
+
+          prior_versions = []
+          if os.path.exists(prev_path):
+              try:
+                  with open(prev_path, "r", encoding="utf-8") as f:
+                      prev_data = json.load(f)
+                  for app in prev_data.get("apps", []):
+                      if app.get("bundleIdentifier") == "dev.fuxiao.app.Hamster":
+                          for v in app.get("versions", []):
+                              if v.get("version") != version:
+                                  prior_versions.append(v)
+              except Exception:
+                  pass
+
+          versions = [current_version_entry] + prior_versions[:9]
+
+          repo_doc = {
+              "name": "SmartInput 软件源",
+              "identifier": "com.xuyinuo666.smart-input.repo",
+              "sourceURL": source_url,
+              "subtitle": "SmartInput（仓输入法 iOS 26 原生九键增强版）官方持续构建源",
+              "description": "每次提交自动编译发布未签名 IPA，支持全能签（ESign）/ AltStore 一键添加源并更新安装。",
+              "iconURL": icon_url,
+              "apps": [
+                  {
+                      "name": "SmartInput",
+                      "bundleIdentifier": "dev.fuxiao.app.Hamster",
+                      "developerName": "SmartInput (based on Hamster)",
+                      "subtitle": "iOS 26 原生九键 Liquid Glass 皮肤 · 离线联想 · 剪贴板增强",
+                      "version": version,
+                      "versionDate": version_date,
+                      "versionDescription": version_desc,
+                      "downloadURL": download_url,
+                      "localizedDescription": (
+                          "SmartInput 基于开源仓输入法（Hamster）构建，默认内置 iOS 26 原生九键（iOS26-T9）"
+                          "Liquid Glass 透明皮肤、离线词频联想、本地剪贴板与短信验证码识别、常用语及 Emoji/颜文字面板，安装即可使用。"
+                      ),
+                      "iconURL": icon_url,
+                      "tintColor": "#007AFF",
+                      "size": ipa_size,
+                      "versions": versions,
+                  }
+              ],
+          }
+
+          with open("build/esign-repo.json", "w", encoding="utf-8") as f:
+              json.dump(repo_doc, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+
+          python3 -m json.tool build/esign-repo.json >/dev/null
+          cat build/esign-repo.json
+
+          # Push esign-repo.json and AppIcon.png to dedicated orphan branch `esign-repo` (never touches `main`)
+          REPO_TMP=$(mktemp -d)
+          cp build/esign-repo.json "$REPO_TMP/esign-repo.json"
+          cp "$ICON_SRC" "$REPO_TMP/AppIcon.png"
+          (
+            cd "$REPO_TMP"
+            git init -b esign-repo
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add esign-repo.json AppIcon.png
+            git commit -m "chore(esign-repo): publish SmartInput ${TAG}"
+            git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+            git push --force origin esign-repo
+          )
+          rm -rf "$REPO_TMP"

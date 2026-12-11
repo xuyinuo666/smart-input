@@ -33,11 +33,74 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
 
   /// Ensures the bundled `iOS26-T9.cskin` archive is extracted into App Group `Skins/`.
   public func ensureBundledSkinsInstalled() {
+    Self.ensureBundledSkinsInstalledShared(using: skinManager)
+  }
+
+  /// Idempotent shared helper called on every app launch so `iOS26-T9.cskin` is always ready in App Group `Skins/`.
+  public static func ensureBundledSkinsInstalledShared(
+    using manager: CSkinManager = CSkinManager(storageDirectoryURL: AppGroupResolver.shared.skinsDirectoryURL())
+  ) {
     guard let archiveURL = FileManager.smartInputBundledResourceURL(subpath: "Skins/iOS26-T9.cskin") else {
       return
     }
-    if (try? skinManager.loadSkin(named: "iOS26-T9")) == nil {
-      _ = try? skinManager.installBundledSkinIfNeeded(archiveURL: archiveURL, overwrite: false)
+    _ = try? manager.loadOrInstallSkin(
+      named: "iOS26-T9",
+      bundledArchiveURL: archiveURL
+    )
+  }
+
+  /// Repairs an empty `symbolsOfChineseNineGridKeyboard` left over from earlier builds without overwriting custom non-empty lists.
+  public static func repairEmptyChineseNineGridSymbolsIfNeeded() {
+    let container = HamsterAppDependencyContainer.shared
+    if (container.configuration.keyboard?.symbolsOfChineseNineGridKeyboard ?? []).isEmpty {
+      container.configuration.keyboard?.symbolsOfChineseNineGridKeyboard = KeyboardContext.defaultChineseNineGridSymbols
+    }
+    if (container.applicationConfiguration.keyboard?.symbolsOfChineseNineGridKeyboard ?? []).isEmpty {
+      container.applicationConfiguration.keyboard?.symbolsOfChineseNineGridKeyboard = KeyboardContext.defaultChineseNineGridSymbols
+    }
+  }
+
+  /// Non-destructively installs bundled SmartInput RIME T9 Lua & custom YAML patches on first launch.
+  public static func installBundledRimeT9PatchesIfNeeded(
+    in rimeDir: URL = FileManager.sandboxUserDataDirectory,
+    grammarEnabled: Bool = SmartInputSettingsStore.shared.load().enableSentenceGrammarPrediction,
+    octagramManager: OctagramModelManager = OctagramModelManager()
+  ) {
+    let fm = FileManager.default
+    let luaDir = rimeDir.appendingPathComponent("lua", isDirectory: true)
+    do {
+      try fm.createDirectory(at: rimeDir, withIntermediateDirectories: true)
+      try fm.createDirectory(at: luaDir, withIntermediateDirectories: true)
+
+      if let luaSrc = FileManager.smartInputBundledResourceURL(subpath: "RimePatches/ios_t9_punct.lua") {
+        let luaDst = luaDir.appendingPathComponent("ios_t9_punct.lua")
+        if !fm.fileExists(atPath: luaDst.path) {
+          try fm.copyItem(at: luaSrc, to: luaDst)
+        }
+      }
+
+      let t9Schemas = ["t9", "wanxiang_t9", "wanxiang_t9i"]
+      let effectiveGrammarEnabled = grammarEnabled && octagramManager.isInstalled(in: rimeDir)
+      for schemaID in t9Schemas {
+        let dstURL = rimeDir.appendingPathComponent("\(schemaID).custom.yaml")
+        if let srcURL = FileManager.smartInputBundledResourceURL(subpath: "RimePatches/\(schemaID).custom.yaml"),
+           let patchTemplate = try? String(contentsOf: srcURL, encoding: .utf8)
+        {
+          if fm.fileExists(atPath: dstURL.path),
+             let existing = try? String(contentsOf: dstURL, encoding: .utf8)
+          {
+            if !existing.contains("ios_t9_punct") {
+              let merged = Self.appendT9PatchLines(fromTemplate: patchTemplate, intoExistingYAML: existing)
+              try merged.write(to: dstURL, atomically: true, encoding: .utf8)
+            }
+          } else {
+            try patchTemplate.write(to: dstURL, atomically: true, encoding: .utf8)
+          }
+        }
+        try? octagramManager.applyPatch(to: dstURL, enabled: effectiveGrammarEnabled, schemaID: schemaID)
+      }
+    } catch {
+      Logger.statistics.error("installBundledRimeT9PatchesIfNeeded error: \(error.localizedDescription)")
     }
   }
 
@@ -192,13 +255,17 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
         try? octagramManager.applyPatch(to: dstURL, enabled: effectiveGrammarEnabled, schemaID: schemaID)
       }
 
-      // 3. Apply recommended Hamster settings for iOS 26 T9
+      // 3. Apply recommended Hamster settings for iOS 26 T9 (never clear left-column symbols!)
       let container = HamsterAppDependencyContainer.shared
       container.configuration.keyboard?.enableEmbeddedInputMode = true
       container.applicationConfiguration.keyboard?.enableEmbeddedInputMode = true
 
-      container.configuration.keyboard?.symbolsOfChineseNineGridKeyboard = []
-      container.applicationConfiguration.keyboard?.symbolsOfChineseNineGridKeyboard = []
+      if (container.configuration.keyboard?.symbolsOfChineseNineGridKeyboard ?? []).isEmpty {
+        container.configuration.keyboard?.symbolsOfChineseNineGridKeyboard = KeyboardContext.defaultChineseNineGridSymbols
+      }
+      if (container.applicationConfiguration.keyboard?.symbolsOfChineseNineGridKeyboard ?? []).isEmpty {
+        container.applicationConfiguration.keyboard?.symbolsOfChineseNineGridKeyboard = KeyboardContext.defaultChineseNineGridSymbols
+      }
 
       container.configuration.toolbar?.displayCommentOfCandidateWord = false
       container.applicationConfiguration.toolbar?.displayCommentOfCandidateWord = false

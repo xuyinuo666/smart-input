@@ -523,6 +523,9 @@ private final class CSkinT9SyllableCell: UICollectionViewCell {
 
   override init(frame: CGRect) {
     super.init(frame: frame)
+    isOpaque = false
+    backgroundColor = .clear
+    contentView.isOpaque = false
     contentView.backgroundColor = .clear
     bgView.layer.cornerCurve = .continuous
     contentView.addSubview(bgView)

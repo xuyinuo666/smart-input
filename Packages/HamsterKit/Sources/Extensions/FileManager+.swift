@@ -422,8 +422,9 @@ public extension FileManager {
     let fm = FileManager.default
     var candidateRoots: [URL] = []
 
-    // 1. 当前 Bundle（主 App 直接命中 Hamster.app/SmartInput）
+    // 1. 当前 Bundle（主 App 直接命中 Hamster.app/SmartInput；键盘扩展直接命中内置顶层资源如 iOS26-T9.cskin）
     candidateRoots.append(Bundle.main.bundleURL.appendingPathComponent("SmartInput", isDirectory: true))
+    candidateRoots.append(Bundle.main.bundleURL)
 
     // 2. 键盘扩展进程：回溯宿主 .app（PlugIns/HamsterKeyboard.appex -> ../../SmartInput）
     if Bundle.main.bundleURL.pathExtension.lowercased() == "appex" {
@@ -436,10 +437,17 @@ public extension FileManager {
     // 3. App Group 共享目录回退
     candidateRoots.append(AppGroupResolver.shared.smartInputDirectoryURL())
 
+    let fileNameOnly = URL(fileURLWithPath: subpath).lastPathComponent
     for root in candidateRoots {
       let candidate = root.appendingPathComponent(subpath)
       if fm.fileExists(atPath: candidate.path) {
         return candidate
+      }
+      if root == Bundle.main.bundleURL && !fileNameOnly.isEmpty {
+        let directFile = root.appendingPathComponent(fileNameOnly)
+        if fm.fileExists(atPath: directFile.path) {
+          return directFile
+        }
       }
     }
     return nil

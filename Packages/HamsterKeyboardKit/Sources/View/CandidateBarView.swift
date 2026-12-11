@@ -124,6 +124,9 @@ public class CandidateBarView: NibLessView {
 
     super.init(frame: .zero)
 
+    isOpaque = false
+    backgroundColor = .clear
+
     setupContentView()
   }
 

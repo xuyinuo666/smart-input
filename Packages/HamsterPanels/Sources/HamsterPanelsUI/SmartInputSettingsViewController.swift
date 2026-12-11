@@ -194,7 +194,7 @@ public final class SmartInputSettingsViewController: UITableViewController {
     case .preset:
       return "一键启用 iOS 26 原生风格九宫格皮肤、液态玻璃背景、智能联想与短信验证码提取；不影响原有仓输入法配置。"
     case .skinEngine:
-      return "默认关闭以 100% 保留原有仓输入法外观；开启后可使用内置 iOS26-T9 或导入任意 .cskin (Schema v2) 皮肤。"
+      return "默认启用内置 iOS26-T9 皮肤；关闭后可一键切回原有仓输入法外观，也支持导入任意 .cskin (Schema v2) 皮肤。"
     case .prediction:
       return "上屏后自动联想常用后续词，结合 Rime Octagram 语法模型提升整句输入体验。"
     case .diagnostics:

@@ -74,8 +74,8 @@ class KeyboardToolbarView: NibLessView {
     stack.translatesAutoresizingMaskIntoConstraints = false
     stack.axis = .horizontal
     stack.alignment = .center
-    stack.distribution = .equalSpacing
-    stack.spacing = 6
+    stack.distribution = .fillEqually
+    stack.spacing = 12
     return stack
   }()
 
@@ -120,6 +120,11 @@ class KeyboardToolbarView: NibLessView {
     self.userInterfaceStyle = keyboardContext.colorScheme
 
     super.init(frame: .zero)
+
+    isOpaque = false
+    backgroundColor = .clear
+    commonFunctionBar.isOpaque = false
+    commonFunctionBar.backgroundColor = .clear
 
     setupSubview()
 
@@ -194,8 +199,10 @@ class KeyboardToolbarView: NibLessView {
         ? dismissKeyboardButton.leadingAnchor
         : commonFunctionBar.trailingAnchor
       constraints.append(contentsOf: [
-        enhancedToolbarStack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchorRef, constant: 6),
-        enhancedToolbarStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchorRef, constant: -6),
+        enhancedToolbarStack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchorRef, constant: 8),
+        enhancedToolbarStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchorRef, constant: -8),
+        enhancedToolbarStack.topAnchor.constraint(greaterThanOrEqualTo: commonFunctionBar.topAnchor, constant: 4),
+        enhancedToolbarStack.bottomAnchor.constraint(lessThanOrEqualTo: commonFunctionBar.bottomAnchor, constant: -4),
         enhancedToolbarStack.centerXAnchor.constraint(equalTo: commonFunctionBar.centerXAnchor),
         enhancedToolbarStack.centerYAnchor.constraint(equalTo: commonFunctionBar.centerYAnchor),
 
@@ -231,13 +238,17 @@ class KeyboardToolbarView: NibLessView {
       sub.removeFromSuperview()
     }
     let actions = coordinator.settings.enhancedToolbarItems.filter { $0 != .dismiss }.prefix(6)
-    let symCfg = UIImage.SymbolConfiguration(pointSize: 16, weight: .regular)
+    let symCfg = UIImage.SymbolConfiguration(pointSize: 16, weight: .regular, scale: .medium)
     for action in actions {
       let btn = UIButton(type: .system)
-      btn.setImage(UIImage(systemName: action.systemImageName, withConfiguration: symCfg), for: .normal)
-      btn.tintColor = style.toolbarButtonFrontColor
+      var cfg = UIButton.Configuration.plain()
+      cfg.image = UIImage(systemName: action.systemImageName)
+      cfg.preferredSymbolConfigurationForImage = symCfg
+      cfg.baseForegroundColor = style.toolbarButtonFrontColor
+      cfg.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6)
+      btn.configuration = cfg
       btn.accessibilityLabel = action.displayName
-      btn.widthAnchor.constraint(equalToConstant: 32).isActive = true
+      btn.widthAnchor.constraint(equalToConstant: 36).isActive = true
       btn.heightAnchor.constraint(equalToConstant: 32).isActive = true
       btn.addAction(UIAction { [weak self] _ in
         self?.smartInputCoordinator?.handleEnhancedToolbarAction(action)

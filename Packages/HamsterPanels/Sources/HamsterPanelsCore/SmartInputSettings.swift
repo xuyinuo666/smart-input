@@ -57,7 +57,8 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
   // MARK: - CSkin Engine & Appearance
 
   /// Master switch for the `.cskin` (Schema v2) skin engine.
-  /// Defaults to `false` so original Hamster keyboard behavior is 100% preserved until enabled.
+  /// Defaults to `true` so `iOS26-T9` is enabled out of the box on first install;
+  /// toggle off anytime to return to the upstream Hamster keyboard.
   public var enableCSkinEngine: Bool
   /// Active `.cskin` skin identifier (e.g. `"iOS26-T9"`).
   public var selectedSkinName: String
@@ -107,7 +108,7 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
   public static let clipboardMaxHistoryRange: ClosedRange<Int> = 10...500
 
   public init(
-    enableCSkinEngine: Bool = false,
+    enableCSkinEngine: Bool = true,
     selectedSkinName: String = "iOS26-T9",
     importedSkinNames: [String] = [],
     keyboardHeightPortraitOffset: Double = 0,
@@ -116,8 +117,8 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
     enableNextWordPrediction: Bool = true,
     predictionMaxCandidates: Int = 8,
     enableSentenceGrammarPrediction: Bool = true,
-    inlinePreeditShowFirstCandidate: Bool = false,
-    hideFirstCandidateInBar: Bool = false,
+    inlinePreeditShowFirstCandidate: Bool = true,
+    hideFirstCandidateInBar: Bool = true,
     enableClipboardMonitor: Bool = true,
     enablePasteBanner: Bool = true,
     enableOTPExtraction: Bool = true,
@@ -175,8 +176,8 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
     enableNextWordPrediction = true
     predictionMaxCandidates = 8
     enableSentenceGrammarPrediction = true
-    inlinePreeditShowFirstCandidate = false
-    hideFirstCandidateInBar = false
+    inlinePreeditShowFirstCandidate = true
+    hideFirstCandidateInBar = true
     enableClipboardMonitor = true
     enablePasteBanner = true
     enableOTPExtraction = true

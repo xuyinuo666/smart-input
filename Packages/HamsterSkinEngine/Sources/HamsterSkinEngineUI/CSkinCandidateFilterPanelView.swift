@@ -47,8 +47,12 @@ public final class CSkinCandidateFilterPanelView: UIView, UICollectionViewDataSo
 
     super.init(frame: frame)
     isOpaque = false
-    backgroundColor = UIColor(white: 0, alpha: 0.004) // Hit-testable Liquid Glass pass-through
+    backgroundColor = .clear
 
+    topBarView.isOpaque = false
+    topBarView.backgroundColor = .clear
+    strokeBarView.isOpaque = false
+    strokeBarView.backgroundColor = .clear
     addSubview(topBarView)
     addSubview(strokeBarView)
     strokeBarView.isHidden = true
@@ -124,11 +128,11 @@ public final class CSkinCandidateFilterPanelView: UIView, UICollectionViewDataSo
     self.panelStyle = style ?? CSkinCandidateFilterPanelStyle()
     self.candidateCornerRadius = CGFloat(candidateCornerRadius ?? 8)
 
-    if let bg = self.panelStyle.backgroundColor {
+    if let bg = self.panelStyle.backgroundColor, !bg.isLiquidGlassPassThrough, !bg.isFullyTransparent {
       backgroundColor = bg.uiColor
     } else {
-      // Omitted backgroundColor -> transparent hit-testable backdrop for iOS 26 Liquid Glass
-      backgroundColor = UIColor(white: 0, alpha: 0.004)
+      // Omitted / Liquid Glass sentinel backgroundColor -> pure transparent pass-through
+      backgroundColor = .clear
     }
 
     applyToolAndStrokeStyles()
@@ -383,6 +387,10 @@ private final class CSkinFilterCandidateCell: UICollectionViewCell {
 
   override init(frame: CGRect) {
     super.init(frame: frame)
+    isOpaque = false
+    backgroundColor = .clear
+    contentView.isOpaque = false
+    contentView.backgroundColor = .clear
     contentView.layer.cornerCurve = .continuous
     label.textAlignment = .center
     label.numberOfLines = 1

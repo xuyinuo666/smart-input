@@ -20,6 +20,21 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
   private let settingsStore: SmartInputSettingsStore
   private lazy var skinManager = CSkinManager(storageDirectoryURL: AppGroupResolver.shared.skinsDirectoryURL())
+  private lazy var localFallbackSkinsDirectoryURL: URL = {
+    let cacheRoot = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+      ?? FileManager.default.temporaryDirectory
+    let dir = cacheRoot.appendingPathComponent("SmartInputSkins", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
+  }()
+  private static let localCSkinOverrideKey = "smartinput.local.enableCSkinEngine"
+  private static let diagnosticLastSkinStatusKey = "smartinput.diagnostic.lastSkinLoadStatus"
+  private var localEnableCSkinOverride: Bool? = {
+    let ud = UserDefaults.standard
+    guard ud.object(forKey: "smartinput.local.enableCSkinEngine") != nil else { return nil }
+    return ud.bool(forKey: "smartinput.local.enableCSkinEngine")
+  }()
+  private var lastPersistedEnableCSkin: Bool = true
   private lazy var clipboardStore: ClipboardHistoryStore? = try? ClipboardHistoryStore.makeShared(
     maxHistory: settings.clipboardMaxHistory
   )
@@ -56,8 +71,14 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   /// Callback invoked when post-commit predictions update in original Hamster mode (`enableCSkinEngine == false`).
   var onOriginalModePredictionsChanged: (([PredictionCandidate]) -> Void)?
 
+  /// Effective CSkin master switch: respects App Group settings and falls back to the
+  /// extension-local toggle when Full Access / App Group UserDefaults is read-only under sideloading.
+  public var effectiveEnableCSkinEngine: Bool {
+    localEnableCSkinOverride ?? settings.enableCSkinEngine
+  }
+
   public var isCSkinActive: Bool {
-    settings.enableCSkinEngine && skinRootView != nil
+    effectiveEnableCSkinEngine && skinRootView != nil
   }
 
   public init(
@@ -66,7 +87,9 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   ) {
     self.controller = controller
     self.settingsStore = settingsStore
-    self.settings = settingsStore.load()
+    let initialSettings = settingsStore.load()
+    self.settings = initialSettings
+    self.lastPersistedEnableCSkin = initialSettings.enableCSkinEngine
     super.init()
 
     clipboardMonitor.onNewPayload = { [weak self] payload in
@@ -95,7 +118,13 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
   public func reloadSettings() {
     let previous = settings
-    settings = settingsStore.load()
+    let persisted = settingsStore.load()
+    settings = persisted
+    if persisted.enableCSkinEngine != lastPersistedEnableCSkin {
+      lastPersistedEnableCSkin = persisted.enableCSkinEngine
+      localEnableCSkinOverride = nil
+      UserDefaults.standard.removeObject(forKey: Self.localCSkinOverrideKey)
+    }
     if let skinView = skinRootView {
       applySettingsToSkinView(skinView)
       if previous.selectedSkinName != settings.selectedSkinName {
@@ -116,14 +145,21 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     syncRuntimeContext()
   }
 
-  /// Attempts to mount `CSkinKeyboardRootView` if `enableCSkinEngine == true` and a valid skin loads.
+  /// Attempts to mount `CSkinKeyboardRootView` if `effectiveEnableCSkinEngine == true` and a valid skin loads.
   /// Returns `true` if CSkin mounted (caller should skip mounting legacy `KeyboardRootView`),
   /// or `false` to preserve 100% original Hamster keyboard rendering.
   public func setupKeyboardIfCSkinEnabled(in hostView: UIView) -> Bool {
     reloadSettings()
     dismissActiveOverlay()
 
-    guard settings.enableCSkinEngine else {
+    if settings.enableLiquidGlassTransparentBackground {
+      hostView.isOpaque = false
+      hostView.backgroundColor = .clear
+      controller?.inputView?.isOpaque = false
+      controller?.inputView?.backgroundColor = .clear
+    }
+
+    guard effectiveEnableCSkinEngine else {
       teardownCSkinView()
       return false
     }
@@ -143,11 +179,6 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       sub.removeFromSuperview()
     }
     teardownOriginalHeightConstraint()
-
-    if settings.enableLiquidGlassTransparentBackground {
-      hostView.isOpaque = false
-      hostView.backgroundColor = .clear
-    }
 
     let root = CSkinKeyboardRootView(frame: .zero)
     root.translatesAutoresizingMaskIntoConstraints = false
@@ -628,7 +659,25 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       dismissActiveOverlay()
     case .skinSwitch:
       dismissActiveOverlay()
-      settings = settingsStore.update { $0.enableCSkinEngine.toggle() }
+      let targetEnabled = !effectiveEnableCSkinEngine
+      _ = settingsStore.update { s in
+        s.enableCSkinEngine = targetEnabled
+        if targetEnabled && s.selectedSkinName.isEmpty {
+          s.selectedSkinName = "iOS26-T9"
+        }
+      }
+      let persisted = settingsStore.load()
+      settings = persisted
+      lastPersistedEnableCSkin = persisted.enableCSkinEngine
+      // If App Group UserDefaults is read-only (e.g. Full Access OFF or unshared ESign profile),
+      // persist the user's keyboard-side toggle in extension-local defaults so the switch takes effect immediately.
+      if persisted.enableCSkinEngine == targetEnabled {
+        localEnableCSkinOverride = nil
+        UserDefaults.standard.removeObject(forKey: Self.localCSkinOverrideKey)
+      } else {
+        localEnableCSkinOverride = targetEnabled
+        UserDefaults.standard.set(targetEnabled, forKey: Self.localCSkinOverrideKey)
+      }
       controller?.viewWillSetupKeyboard()
     case .keyboardHeight:
       presentQuickMenu(mode: .heightAdjuster)
@@ -753,23 +802,48 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
   private func ensureBundledSkinInstalledIfNeeded() {
     guard let bundledArchive = FileManager.smartInputBundledResourceURL(subpath: "Skins/iOS26-T9.cskin") else {
+      recordSkinDiagnostic("missing_bundled_archive bundle=\(Bundle.main.bundleURL.lastPathComponent)")
       return
     }
-    if (try? skinManager.loadSkin(named: "iOS26-T9")) == nil {
-      _ = try? skinManager.installBundledSkinIfNeeded(archiveURL: bundledArchive, overwrite: false)
-    }
+    _ = try? skinManager.loadOrInstallSkin(
+      named: "iOS26-T9",
+      bundledArchiveURL: bundledArchive,
+      fallbackStorageDirectoryURL: localFallbackSkinsDirectoryURL
+    )
   }
 
   private func loadConfiguredSkinPackage() -> CSkinPackage? {
-    if let pkg = try? skinManager.loadSkin(named: settings.selectedSkinName) {
+    let selected = settings.selectedSkinName.trimmingCharacters(in: .whitespacesAndNewlines)
+    let bundledArchive = FileManager.smartInputBundledResourceURL(subpath: "Skins/iOS26-T9.cskin")
+
+    // 1. If a custom non-default skin is selected, try loading it directly first
+    if !selected.isEmpty && selected.lowercased() != "ios26-t9" && selected != "iOS原生九键" {
+      if let customPkg = try? skinManager.loadSkin(named: selected) {
+        recordSkinDiagnostic("ok:\(customPkg.metadata.folderName)@\(customPkg.rootURL.path)")
+        return customPkg
+      }
+    }
+
+    // 2. Load or install bundled iOS26-T9 (with automatic App Group -> writable Caches fallback & self-healing)
+    do {
+      let pkg = try skinManager.loadOrInstallSkin(
+        named: selected.isEmpty ? "iOS26-T9" : selected,
+        bundledArchiveURL: bundledArchive,
+        fallbackStorageDirectoryURL: localFallbackSkinsDirectoryURL
+      )
+      recordSkinDiagnostic("ok:\(pkg.metadata.folderName)@\(pkg.rootURL.path)")
       return pkg
+    } catch {
+      let status = "error:\(error.localizedDescription) selected=\(selected) archive=\(bundledArchive?.path ?? "nil")"
+      recordSkinDiagnostic(status)
+      Logger.statistics.error("SmartInput CSkin load failed: \(status)")
+      return nil
     }
-    if settings.selectedSkinName != "iOS26-T9",
-       let fallback = try? skinManager.loadSkin(named: "iOS26-T9")
-    {
-      return fallback
-    }
-    return nil
+  }
+
+  private func recordSkinDiagnostic(_ status: String) {
+    UserDefaults.standard.set(status, forKey: Self.diagnosticLastSkinStatusKey)
+    AppGroupResolver.shared.sharedUserDefaults().set(status, forKey: Self.diagnosticLastSkinStatusKey)
   }
 
   private func loadConfiguredSkinIntoView(_ root: CSkinKeyboardRootView) -> Bool {

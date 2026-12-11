@@ -245,6 +245,10 @@ extension SettingsViewModel {
       return
     }
 
+    // 每次启动确保内置 iOS26-T9 皮肤解压到 App Group 共享目录，并修复旧版可能误清空的九宫格左侧符号列表
+    SmartInputSettingsBridge.ensureBundledSkinsInstalledShared()
+    SmartInputSettingsBridge.repairEmptyChineseNineGridSymbolsIfNeeded()
+
     // 判断应用是否首次运行
     guard UserDefaults.standard.isFirstRunning else { return }
 
@@ -260,22 +264,46 @@ extension SettingsViewModel {
       throw error
     }
 
+    // 首次启动自动预装 SmartInput iOS26-T9 所需的 RIME 补丁与脚本（不覆盖用户自定义）
+    SmartInputSettingsBridge.installBundledRimeT9PatchesIfNeeded(
+      in: FileManager.sandboxUserDataDirectory,
+      grammarEnabled: SmartInputSettingsStore.shared.load().enableSentenceGrammarPrediction
+    )
+
     var configuration = HamsterAppDependencyContainer.shared.configuration
+    configuration.keyboard?.enableEmbeddedInputMode = true
+    configuration.toolbar?.displayCommentOfCandidateWord = false
+    if (configuration.keyboard?.symbolsOfChineseNineGridKeyboard ?? []).isEmpty {
+      configuration.keyboard?.symbolsOfChineseNineGridKeyboard = KeyboardContext.defaultChineseNineGridSymbols
+    }
 
     // 部署 RIME
     try rimeViewModel.rimeContext.deployment(configuration: &configuration)
 
-    // 从实际部署成功的方案中选择默认方案（优先内置万象拼音，否则取首个可用方案）
+    // 从实际部署成功的方案中选择默认方案（优先内置九键方案，其次万象拼音，否则取首个可用方案）
     let deployedSchemas = rimeViewModel.rimeContext.schemas
-    if let defaultSchema = deployedSchemas.first(where: { $0.schemaId == HamsterConstants.defaultRimeSchemaId }) ?? deployedSchemas.first {
-      rimeViewModel.rimeContext.selectSchemas = [defaultSchema]
-      rimeViewModel.rimeContext.currentSchema = defaultSchema
+    let t9Schema = deployedSchemas.first(where: {
+      $0.schemaId == "t9" || $0.schemaId == "wanxiang_t9" || $0.schemaId == "wanxiang_t9i"
+    })
+    let wanxiangSchema = deployedSchemas.first(where: { $0.schemaId == HamsterConstants.defaultRimeSchemaId })
+    if let primarySchema = t9Schema ?? wanxiangSchema ?? deployedSchemas.first {
+      var selected: [RimeSchema] = [primarySchema]
+      if let secondary = wanxiangSchema, secondary != primarySchema {
+        selected.append(secondary)
+      }
+      rimeViewModel.rimeContext.selectSchemas = selected
+      rimeViewModel.rimeContext.currentSchema = primarySchema
     }
 
     // 修改应用首次运行标志
     UserDefaults.standard.isFirstRunning = false
 
     HamsterAppDependencyContainer.shared.configuration = configuration
+    HamsterAppDependencyContainer.shared.applicationConfiguration.keyboard?.enableEmbeddedInputMode = true
+    HamsterAppDependencyContainer.shared.applicationConfiguration.toolbar?.displayCommentOfCandidateWord = false
+    if (HamsterAppDependencyContainer.shared.applicationConfiguration.keyboard?.symbolsOfChineseNineGridKeyboard ?? []).isEmpty {
+      HamsterAppDependencyContainer.shared.applicationConfiguration.keyboard?.symbolsOfChineseNineGridKeyboard = KeyboardContext.defaultChineseNineGridSymbols
+    }
 
     await ProgressHUD.success("部署完成", interaction: false, delay: 1.5)
   }

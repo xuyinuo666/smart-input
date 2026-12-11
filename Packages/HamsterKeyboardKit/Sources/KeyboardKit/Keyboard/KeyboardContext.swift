@@ -385,9 +385,16 @@ public class KeyboardContext: ObservableObject {
     hamsterConfiguration?.keyboard?.symbolsOfGridOfNumericKeyboard ?? []
   }
 
+  /// 中文九宫格默认符号列表（当用户配置为空或旧版误清空时自动回退）
+  public static let defaultChineseNineGridSymbols: [String] = [
+    "，", "。", "？", "！", "、", "：", "；", "……", "～",
+    "“", "”", "（", "）", "《", "》", "@", "#", "-", "/", "=", "+", "*",
+  ]
+
   /// 中文九宫格符号
   var symbolsOfChineseNineGridKeyboard: [String] {
-    hamsterConfiguration?.keyboard?.symbolsOfChineseNineGridKeyboard ?? []
+    let configured = hamsterConfiguration?.keyboard?.symbolsOfChineseNineGridKeyboard ?? []
+    return configured.isEmpty ? Self.defaultChineseNineGridSymbols : configured
   }
 
   /// 工具栏高度

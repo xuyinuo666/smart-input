@@ -11,13 +11,13 @@ struct SmartInputSettingsTests {
     return (suiteName, defaults, SmartInputSettingsStore(userDefaults: defaults))
   }
 
-  @Test("Default values preserve upstream Hamster behavior")
-  func defaultValuesPreserveUpstreamHamsterBehavior() {
+  @Test("Default values enable iOS26-T9 CSkin and inline preedit out of the box")
+  func defaultValuesEnableIOS26T9OutOfTheBox() {
     let (suiteName, defaults, store) = makeIsolatedStore()
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
     let settings = store.load()
-    #expect(settings.enableCSkinEngine == false)
+    #expect(settings.enableCSkinEngine == true)
     #expect(settings.selectedSkinName == "iOS26-T9")
     #expect(settings.importedSkinNames == [])
     #expect(settings.keyboardHeightPortraitOffset == 0)
@@ -26,8 +26,8 @@ struct SmartInputSettingsTests {
     #expect(settings.enableNextWordPrediction == true)
     #expect(settings.predictionMaxCandidates == 8)
     #expect(settings.enableSentenceGrammarPrediction == true)
-    #expect(settings.inlinePreeditShowFirstCandidate == false)
-    #expect(settings.hideFirstCandidateInBar == false)
+    #expect(settings.inlinePreeditShowFirstCandidate == true)
+    #expect(settings.hideFirstCandidateInBar == true)
     #expect(settings.enableClipboardMonitor == true)
     #expect(settings.enablePasteBanner == true)
     #expect(settings.enableOTPExtraction == true)
@@ -44,7 +44,7 @@ struct SmartInputSettingsTests {
     defaults.set("wanxiang", forKey: "hamster.existing.schema")
 
     let custom = SmartInputSettings(
-      enableCSkinEngine: true,
+      enableCSkinEngine: false,
       selectedSkinName: "MyCustomSkin",
       importedSkinNames: ["MyCustomSkin", "NightGlass"],
       keyboardHeightPortraitOffset: 24,
@@ -53,8 +53,8 @@ struct SmartInputSettingsTests {
       enableNextWordPrediction: false,
       predictionMaxCandidates: 12,
       enableSentenceGrammarPrediction: false,
-      inlinePreeditShowFirstCandidate: true,
-      hideFirstCandidateInBar: true,
+      inlinePreeditShowFirstCandidate: false,
+      hideFirstCandidateInBar: false,
       enableClipboardMonitor: false,
       enablePasteBanner: false,
       enableOTPExtraction: false,
@@ -104,11 +104,16 @@ struct SmartInputSettingsTests {
     #expect(unclamped.clipboardMaxHistory == 10)
 
     var presetTarget = unclamped
+    presetTarget.enableCSkinEngine = false
+    presetTarget.inlinePreeditShowFirstCandidate = false
+    presetTarget.hideFirstCandidateInBar = false
     presetTarget.applyIOS26T9RecommendedPreset()
     #expect(presetTarget.enableCSkinEngine == true)
     #expect(presetTarget.selectedSkinName == "iOS26-T9")
     #expect(presetTarget.importedSkinNames == ["UserTheme"])
     #expect(presetTarget.enableLiquidGlassTransparentBackground == true)
+    #expect(presetTarget.inlinePreeditShowFirstCandidate == true)
+    #expect(presetTarget.hideFirstCandidateInBar == true)
     #expect(presetTarget.keyboardHeightPortraitOffset == 0)
     #expect(presetTarget.clipboardMaxHistory == 100)
   }
@@ -120,11 +125,13 @@ struct SmartInputSettingsTests {
     let decoded = try JSONDecoder().decode(SmartInputSettings.self, from: data)
     #expect(decoded == original)
 
-    let partialJSON = Data(#"{"enableCSkinEngine": true, "clipboardMaxHistory": 150}"#.utf8)
+    let partialJSON = Data(#"{"enableCSkinEngine": false, "clipboardMaxHistory": 150}"#.utf8)
     let partial = try JSONDecoder().decode(SmartInputSettings.self, from: partialJSON)
-    #expect(partial.enableCSkinEngine == true)
+    #expect(partial.enableCSkinEngine == false)
     #expect(partial.clipboardMaxHistory == 150)
     #expect(partial.selectedSkinName == "iOS26-T9")
+    #expect(partial.inlinePreeditShowFirstCandidate == true)
+    #expect(partial.hideFirstCandidateInBar == true)
     #expect(partial.enableOTPExtraction == true)
   }
 }

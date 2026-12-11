@@ -243,7 +243,16 @@ class KeyboardRootView: NibLessView {
   }
 
   override func setupAppearance() {
-    backgroundColor = appearance.backgroundStyle.backgroundColor
+    let useTransparentGlass = !keyboardContext.enableColorSchema
+      && (smartInputCoordinator?.settings.enableLiquidGlassTransparentBackground
+        ?? SmartInputSettingsStore.shared.load().enableLiquidGlassTransparentBackground)
+    if useTransparentGlass {
+      isOpaque = false
+      backgroundColor = .clear
+    } else {
+      isOpaque = true
+      backgroundColor = appearance.backgroundStyle.backgroundColor
+    }
     contentMode = .redraw
   }
 

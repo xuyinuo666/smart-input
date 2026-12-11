@@ -239,12 +239,11 @@ public final class CSkinKeyboardRootView: UIView {
     let hasCandidateBar = !(activeLayout?.horizontalCandidatesLayout.isEmpty ?? true)
     let shouldShowCandidates = hasCandidateBar && (isComposing || !candidates.isEmpty)
     isShowingCandidatesOverlay = shouldShowCandidates
-    horizontalCandidatesContainer.isHidden = !shouldShowCandidates
-    toolbarContainer.isHidden = shouldShowCandidates
 
     if !shouldShowCandidates && !filterPanelView.isHidden {
-      setCandidateFilterPanelVisible(false)
+      filterPanelView.isHidden = true
     }
+    updateRegionVisibility()
 
     for bar in candidateBarViews {
       bar.updateCandidates(candidates)
@@ -271,7 +270,18 @@ public final class CSkinKeyboardRootView: UIView {
     } else {
       filterPanelView.isHidden = true
     }
+    updateRegionVisibility()
     setNeedsLayout()
+  }
+
+  private func updateRegionVisibility() {
+    let filterVisible = !filterPanelView.isHidden
+    let hasCandidateBar = !(activeLayout?.horizontalCandidatesLayout.isEmpty ?? true)
+    let showCandidates = !filterVisible && hasCandidateBar && isShowingCandidatesOverlay
+
+    keyboardContainer.isHidden = filterVisible
+    horizontalCandidatesContainer.isHidden = !showCandidates
+    toolbarContainer.isHidden = filterVisible || showCandidates
   }
 
   /// Purges cached sprite images, decoded YAML layouts, and sprite atlases under memory pressure
@@ -441,9 +451,7 @@ public final class CSkinKeyboardRootView: UIView {
     for strip in t9PinyinStripViews {
       strip.updateSyllables(currentT9PinyinSyllables)
     }
-    let showCandidates = !layout.horizontalCandidatesLayout.isEmpty && isShowingCandidatesOverlay
-    horizontalCandidatesContainer.isHidden = !showCandidates
-    toolbarContainer.isHidden = showCandidates
+    updateRegionVisibility()
   }
 
   private func installRegionBackground(

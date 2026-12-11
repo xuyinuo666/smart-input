@@ -343,4 +343,83 @@ struct CSkinLoaderAndIOS26T9Tests {
       }
     }
   }
+
+  @Test("Read-only .appex bundle archive extraction + fallback storage + all iOS26-T9 cells non-blank")
+  func readOnlyAppexArchiveFallbackAndAllCellsValid() throws {
+    try withTempDirectory { tempDir in
+      let archiveURL = try bundledIOS26T9ArchiveURL()
+      let fm = FileManager.default
+
+      // Simulate read-only Hamster.app/SmartInput/Skins/ bundle + read-only App Group storage
+      let readOnlyBundleDir = tempDir.appendingPathComponent("ReadOnlyBundle", isDirectory: true)
+      let readOnlyAppGroupDir = tempDir.appendingPathComponent("ReadOnlyAppGroup", isDirectory: true)
+      let writableFallbackDir = tempDir.appendingPathComponent("WritableCaches", isDirectory: true)
+      try fm.createDirectory(at: readOnlyBundleDir, withIntermediateDirectories: true)
+      try fm.createDirectory(at: readOnlyAppGroupDir, withIntermediateDirectories: true)
+
+      let readOnlyArchive = readOnlyBundleDir.appendingPathComponent("iOS26-T9.cskin")
+      try fm.copyItem(at: archiveURL, to: readOnlyArchive)
+
+      try fm.setAttributes([.posixPermissions: 0o444], ofItemAtPath: readOnlyArchive.path)
+      try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: readOnlyBundleDir.path)
+      try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: readOnlyAppGroupDir.path)
+      defer {
+        try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: readOnlyBundleDir.path)
+        try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: readOnlyArchive.path)
+        try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: readOnlyAppGroupDir.path)
+      }
+
+      let manager = CSkinManager(storageDirectoryURL: readOnlyAppGroupDir)
+      let pkg = try manager.loadOrInstallSkin(
+        named: "iOS26-T9",
+        bundledArchiveURL: readOnlyArchive,
+        fallbackStorageDirectoryURL: writableFallbackDir
+      )
+      #expect(pkg.metadata.folderName == "iOS原生九键")
+
+      // Verify iOS26-T9 pinyin left column is 3 non-blank buttons: 123, #@¥, ABC (no empty symbol box)
+      let pinyin = try #require(try pkg.loadKeyboardLayout(
+        keyboardType: "pinyin",
+        device: .phone,
+        orientation: .portrait,
+        appearance: .light
+      ))
+      for (btnName, expectedLabel) in [("key123", "123"), ("keySymbolic", "#@¥"), ("keyABC", "ABC")] {
+        let btn = try #require(pinyin.buttons[btnName])
+        let fgName = try #require(btn.foregroundStyle.first)
+        if case .text(let ts) = pinyin.subStyles[fgName] {
+          #expect(ts.text == expectedLabel)
+        } else {
+          Issue.record("Expected text foreground for \(btnName)")
+        }
+      }
+
+      // Verify every cell referenced in keyboardLayout across all 8 keyboards resolves to a button or collection
+      let allTypes = [
+        "pinyin", "alphabetic", "numeric", "symbolic",
+        "kaomoji", "abcNumeric", "abcSymbolic", "cnSymbolic",
+      ]
+      func collectCells(_ nodes: [CSkinLayoutNode]) -> [String] {
+        nodes.flatMap { node -> [String] in
+          switch node {
+          case .cell(let n): return [n]
+          case .hStack(_, let subs), .vStack(_, let subs): return collectCells(subs)
+          }
+        }
+      }
+      for kbType in allTypes {
+        let layout = try #require(try pkg.loadKeyboardLayout(
+          keyboardType: kbType,
+          device: .phone,
+          orientation: .portrait,
+          appearance: .light
+        ))
+        for cellName in collectCells(layout.keyboardLayout) {
+          let isButton = layout.buttons[cellName] != nil
+          let isCollection = layout.collections[cellName] != nil
+          #expect(isButton || isCollection, "Unresolved cell \(cellName) in \(kbType)")
+        }
+      }
+    }
+  }
 }
