@@ -242,6 +242,8 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     reloadSettings()
     dismissActiveOverlay()
 
+    controller?.inputView?.allowsSelfSizing = true
+
     if settings.enableLiquidGlassTransparentBackground {
       hostView.isOpaque = false
       hostView.backgroundColor = .clear
@@ -306,6 +308,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
     currentCSkinKeyboardType = root.activeKeyboardType
     syncKeyboardContextType(forCSkinPage: root.activeKeyboardType)
+    syncSystemTopInsetCompensation()
     updateCSkinHeightConstraint(preferredHeight: root.preferredTotalHeight, in: hostView)
     syncRuntimeContext()
 
@@ -315,28 +318,30 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     return true
   }
 
-  /// Applies optional height offset to the original Hamster `KeyboardRootView` when CSkin is OFF.
+  /// Ensures legacy Hamster mode also stays at fixed standard height (height adjustment removed).
   public func applyOriginalKeyboardHeightOffsetIfNeeded(in hostView: UIView) {
-    guard !isCSkinActive else { return }
-    let offset = currentOrientationHeightOffset()
-    guard abs(offset) > 0.5 else {
-      teardownOriginalHeightConstraint()
-      return
-    }
-    guard let controller = controller else { return }
-    let config = KeyboardLayoutConfiguration.standard(for: controller.keyboardContext)
-    let toolbarH = controller.keyboardContext.enableToolbar ? controller.keyboardContext.heightOfToolbar : 0
-    let baseTotal = config.rowHeight * 4 + toolbarH
-    let targetHeight = max(180, min(460, baseTotal + CGFloat(offset)))
+    teardownOriginalHeightConstraint()
+  }
 
-    if let existing = originalHeightConstraint {
-      existing.constant = targetHeight
-    } else {
-      let c = hostView.heightAnchor.constraint(equalToConstant: targetHeight)
-      c.priority = UILayoutPriority(999)
-      c.isActive = true
-      originalHeightConstraint = c
-    }
+  /// Detects any system-injected top Liquid Glass chrome inset exposed to the keyboard extension
+  /// (`safeAreaInsets.top`, superview host top offset, or keyboard-sized hosted window top offset)
+  /// and compensates `topStrip` so total visible keyboard height stays identical across all host apps.
+  public func syncSystemTopInsetCompensation() {
+    guard let hostView = controller?.view, let skinView = skinRootView else { return }
+    let safeTop = hostView.safeAreaInsets.top
+    let inputSafeTop = controller?.inputView?.safeAreaInsets.top ?? 0
+    let superviewTopOffset: CGFloat = {
+      guard let sup = hostView.superview, sup.bounds.height > 0, sup.bounds.height <= 560 else { return 0 }
+      return max(0, hostView.frame.origin.y)
+    }()
+    let windowTopOffset: CGFloat = {
+      guard let win = hostView.window, win.bounds.height > 0, win.bounds.height <= 560 else { return 0 }
+      return max(0, hostView.convert(CGPoint.zero, to: win).y)
+    }()
+    let rawTop = max(safeTop, inputSafeTop, superviewTopOffset, windowTopOffset)
+    let compensation: CGFloat = (rawTop > 0.5 && rawTop <= 48) ? min(rawTop, 14) : 0
+    skinView.systemTopInsetCompensation = compensation
+    updateCSkinHeightConstraint(preferredHeight: skinView.preferredTotalHeight, in: hostView)
   }
 
   /// Removes previous keyboard subviews while keeping `pasteBannerView` intact across rebuilds.
@@ -845,9 +850,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       toolbarItems: settings.enhancedToolbarItems,
       schemas: availableSchemas,
       currentSchemaId: ctrl.rimeContext.currentSchema?.schemaId,
-      isPredictionEnabled: settings.enableNextWordPrediction,
-      currentHeightOffset: currentOrientationHeightOffset(),
-      currentTopStripOffset: settings.toolbarTopStripHeightOffset
+      isPredictionEnabled: settings.enableNextWordPrediction
     )
     menu.onSelectToolbarAction = { [weak self] action in
       self?.handleEnhancedToolbarAction(action)
@@ -855,56 +858,6 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     menu.onSelectSchema = { [weak self] schema in
       self?.switchToRimeSchema(schema)
       self?.dismissActiveOverlay()
-    }
-    menu.onAdjustHeightDelta = { [weak self, weak menu] delta in
-      guard let self = self else { return }
-      let isLandscape = self.currentCSkinOrientation() == .landscape
-      self.settings = self.settingsStore.update { s in
-        if isLandscape {
-          s.keyboardHeightLandscapeOffset += delta
-        } else {
-          s.keyboardHeightPortraitOffset += delta
-        }
-      }
-      if let skinView = self.skinRootView {
-        self.applySettingsToSkinView(skinView)
-      } else if let host = self.controller?.view {
-        self.applyOriginalKeyboardHeightOffsetIfNeeded(in: host)
-      }
-      menu?.updateHeightOffset(self.currentOrientationHeightOffset())
-    }
-    menu.onResetHeight = { [weak self, weak menu] in
-      guard let self = self else { return }
-      self.settings = self.settingsStore.update { s in
-        s.keyboardHeightPortraitOffset = 0
-        s.keyboardHeightLandscapeOffset = 0
-      }
-      if let skinView = self.skinRootView {
-        self.applySettingsToSkinView(skinView)
-      } else if let host = self.controller?.view {
-        self.applyOriginalKeyboardHeightOffsetIfNeeded(in: host)
-      }
-      menu?.updateHeightOffset(0)
-    }
-    menu.onAdjustTopStripDelta = { [weak self, weak menu] delta in
-      guard let self = self else { return }
-      self.settings = self.settingsStore.update { s in
-        s.toolbarTopStripHeightOffset += delta
-      }
-      if let skinView = self.skinRootView {
-        self.applySettingsToSkinView(skinView)
-      }
-      menu?.updateTopStripOffset(self.settings.toolbarTopStripHeightOffset)
-    }
-    menu.onResetTopStrip = { [weak self, weak menu] in
-      guard let self = self else { return }
-      self.settings = self.settingsStore.update { s in
-        s.toolbarTopStripHeightOffset = 0
-      }
-      if let skinView = self.skinRootView {
-        self.applySettingsToSkinView(skinView)
-      }
-      menu?.updateTopStripOffset(0)
     }
     menu.onDismiss = { [weak self] in
       self?.dismissActiveOverlay()
@@ -967,7 +920,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       }
       controller?.viewWillSetupKeyboard()
     case .keyboardHeight:
-      presentQuickMenu(mode: .heightAdjuster)
+      presentQuickMenu(mode: .menu)
     case .dismiss:
       dismissActiveOverlay()
       controller?.dismissKeyboard()
@@ -1208,12 +1161,9 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   }
 
   private func applySettingsToSkinView(_ root: CSkinKeyboardRootView) {
-    root.heightConfig = KeyboardHeightConfig(
-      portraitOffset: settings.keyboardHeightPortraitOffset,
-      landscapeOffset: settings.keyboardHeightLandscapeOffset,
-      topStripOffset: settings.toolbarTopStripHeightOffset
-    )
-    let inlineMode = controller?.keyboardContext.enableEmbeddedInputMode ?? true
+    // Fixed native iOS 26 height across all host apps (manual height adjustment removed).
+    root.heightConfig = .default
+    let inlineMode = controller?.keyboardContext.hamsterConfiguration?.keyboard?.enableEmbeddedInputMode ?? true
     root.inlineInputMode = inlineMode
     root.hideFirstCandidate = settings.hideFirstCandidateInBar && inlineMode && settings.inlinePreeditShowFirstCandidate
     let toolbarConfig = controller?.keyboardContext.hamsterConfiguration?.toolbar
@@ -1245,20 +1195,22 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   }
 
   private func syncCustomToolbarButtons(on root: CSkinKeyboardRootView) {
-    let leftAction = settings.toolbarLeftAction
-    let rightAction = settings.toolbarRightAction
+    let leftAction: EnhancedToolbarAction = settings.toolbarLeftAction == .keyboardHeight ? .menu : settings.toolbarLeftAction
+    let rightAction: EnhancedToolbarAction = settings.toolbarRightAction == .keyboardHeight ? .dismiss : settings.toolbarRightAction
     root.setCustomToolbarButtons(
       left: makeToolbarButtonDescriptor(for: leftAction),
       right: makeToolbarButtonDescriptor(for: rightAction),
       onTapLeft: { [weak self] in
         guard let self = self else { return }
         self.controller?.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
-        self.handleEnhancedToolbarAction(self.settings.toolbarLeftAction)
+        let action: EnhancedToolbarAction = self.settings.toolbarLeftAction == .keyboardHeight ? .menu : self.settings.toolbarLeftAction
+        self.handleEnhancedToolbarAction(action)
       },
       onTapRight: { [weak self] in
         guard let self = self else { return }
         self.controller?.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
-        self.handleEnhancedToolbarAction(self.settings.toolbarRightAction)
+        let action: EnhancedToolbarAction = self.settings.toolbarRightAction == .keyboardHeight ? .dismiss : self.settings.toolbarRightAction
+        self.handleEnhancedToolbarAction(action)
       }
     )
   }
@@ -1277,15 +1229,18 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
   private func updateCSkinHeightConstraint(preferredHeight: CGFloat, in hostView: UIView) {
     let clamped = max(180, min(520, preferredHeight))
-    if let existing = cskinHeightConstraint {
+    if let existing = cskinHeightConstraint, existing.firstItem === hostView {
       if abs(existing.constant - clamped) > 0.5 {
         existing.constant = clamped
+        hostView.setNeedsUpdateConstraints()
       }
     } else {
+      cskinHeightConstraint?.isActive = false
       let c = hostView.heightAnchor.constraint(equalToConstant: clamped)
       c.priority = UILayoutPriority(999)
       c.isActive = true
       cskinHeightConstraint = c
+      hostView.setNeedsUpdateConstraints()
     }
   }
 
@@ -1302,12 +1257,6 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     guard let ctx = controller?.keyboardContext else { return .portrait }
     if ctx.isKeyboardFloating { return .floating }
     return ctx.interfaceOrientation.isLandscape ? .landscape : .portrait
-  }
-
-  private func currentOrientationHeightOffset() -> Double {
-    currentCSkinOrientation() == .landscape
-      ? settings.keyboardHeightLandscapeOffset
-      : settings.keyboardHeightPortraitOffset
   }
 
   private func resolveInitialCSkinKeyboardType() -> String {

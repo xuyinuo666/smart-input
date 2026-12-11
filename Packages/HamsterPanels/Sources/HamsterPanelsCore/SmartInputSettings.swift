@@ -19,9 +19,13 @@ public enum EnhancedToolbarAction: String, Codable, CaseIterable, Equatable, Has
     .kaomoji,
     .predictionToggle,
     .skinSwitch,
-    .keyboardHeight,
     .dismiss,
   ]
+
+  /// Actions exposed in user-facing toolbar & quick-menu configuration UI (excludes retired `.keyboardHeight`).
+  public static let userConfigurableActions: [EnhancedToolbarAction] = allCases.filter {
+    $0 != .keyboardHeight
+  }
 
   public var displayName: String {
     switch self {

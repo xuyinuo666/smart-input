@@ -212,41 +212,60 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     XCTAssertTrue(enterBtn.resolvedState.disabled)
   }
 
-  /// Verifies compact fixed keyboard height (74pt toolbar + 220pt keys = 294pt) with zero jump across
-  /// idle / predictions / composing, no idle horizontal hairline, and T9 strip hairline shown only when syllables exist.
-  func testCompactFixedTopStripAndNoIdleHairline() throws {
+  /// Verifies native iOS 26 fixed keyboard height (84pt toolbar + 220pt keys = 304pt) across
+  /// idle / predictions / composing, always-visible horizontal divider, native left/right vertical
+  /// dividers & 22pt edge centering, and uniform total height under system top-inset compensation.
+  func testNativeFixedHeightAlwaysVisibleDividerAndUniformCrossAppCompensation() throws {
     let root = try makeMountedKeyboard(keyboardType: "pinyin", topStripOffset: 0, width: 440)
-    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
+    root.setCustomToolbarButtons(
+      left: CSkinCustomToolbarButton(systemImageName: "doc.on.clipboard", accessibilityLabel: "剪贴板", iconPointSize: 16),
+      right: CSkinCustomToolbarButton(systemImageName: "chevron.down", accessibilityLabel: "收起键盘", iconPointSize: 16),
+      onTapLeft: {},
+      onTapRight: {}
+    )
+    root.setNeedsLayout()
+    root.layoutIfNeeded()
 
+    XCTAssertEqual(root.preferredTotalHeight, 304, accuracy: 0.5)
+
+    // Idle top strip always keeps its crisp horizontal divider
     let idleTopStrip = try XCTUnwrap(root.buttonView(named: "toolbarTopStrip"))
-    XCTAssertEqual(idleTopStrip.resolvedState.backgroundStyle, "transparentBg")
+    XCTAssertEqual(idleTopStrip.resolvedState.backgroundStyle, "topDividerStripBg")
 
+    // Left and right buttons match native style: centered at 22pt from edge with visible vertical hairline at 44pt
+    let leftBtn = root.leftToolbarButtonView
+    let rightBtn = root.rightToolbarButtonView
+    XCTAssertTrue(leftBtn.isVerticalDividerVisible)
+    XCTAssertTrue(rightBtn.isVerticalDividerVisible)
+    XCTAssertEqual(leftBtn.iconFrame.midX, 22, accuracy: 1.5)
+    XCTAssertEqual(rightBtn.bounds.width - rightBtn.iconFrame.midX, 22, accuracy: 1.5)
+    XCTAssertEqual(leftBtn.verticalDividerFrame.minX, 44, accuracy: 1.0)
+    XCTAssertEqual(rightBtn.bounds.width - rightBtn.verticalDividerFrame.maxX, 44, accuracy: 1.0)
+
+    // T9 strip divider remains always visible across idle, predictions, and active composing
     let t9Strip = try XCTUnwrap(root.activeT9PinyinStripView)
-    XCTAssertFalse(t9Strip.isDividerBackgroundVisible, "Divider must stay hidden when T9 syllable strip is empty")
+    XCTAssertTrue(t9Strip.isDividerBackgroundVisible)
 
-    // Post-commit predictions (no syllables): height stays fixed at 294pt, divider stays hidden
     root.updateRuntimeContext(CSkinRuntimeContext(isPreediting: false, hasText: true))
     root.updateCandidates([CSkinCandidateItem(index: 0, text: "好的", isPrediction: true)], t9PinyinSyllables: [], isComposing: false)
     root.setNeedsLayout()
     root.layoutIfNeeded()
-    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
-    XCTAssertFalse(t9Strip.isDividerBackgroundVisible, "Prediction bar must not flash stray T9 divider line")
+    XCTAssertEqual(root.preferredTotalHeight, 304, accuracy: 0.5)
+    XCTAssertTrue(t9Strip.isDividerBackgroundVisible)
 
-    // Active T9 composing with syllables: height stays fixed at 294pt, divider becomes visible
     root.updateRuntimeContext(CSkinRuntimeContext(isPreediting: true, hasText: false))
     root.updateCandidates([CSkinCandidateItem(index: 0, text: "你好", isPrediction: false)], t9PinyinSyllables: ["ni", "mi"], isComposing: true)
     root.setNeedsLayout()
     root.layoutIfNeeded()
-    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
-    XCTAssertTrue(t9Strip.isDividerBackgroundVisible, "Active T9 syllable strip should show its subtle bottom divider")
+    XCTAssertEqual(root.preferredTotalHeight, 304, accuracy: 0.5)
+    XCTAssertTrue(t9Strip.isDividerBackgroundVisible)
 
-    // Returning to idle: divider hides again and height stays fixed at 294pt
-    root.updateRuntimeContext(CSkinRuntimeContext(isPreediting: false, hasText: false))
-    root.updateCandidates([], t9PinyinSyllables: [], isComposing: false)
+    // System top-inset compensation keeps total visible height (systemInset + preferredTotalHeight) == 304pt
+    let simulatedSystemTopInset: CGFloat = 12
+    root.systemTopInsetCompensation = simulatedSystemTopInset
     root.setNeedsLayout()
     root.layoutIfNeeded()
-    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
-    XCTAssertFalse(t9Strip.isDividerBackgroundVisible)
+    XCTAssertEqual(root.preferredTotalHeight + simulatedSystemTopInset, 304, accuracy: 0.5)
   }
 }
 #endif

@@ -92,6 +92,12 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     super.viewDidLayoutSubviews()
     // Logger.statistics.debug("KeyboardInputViewController: viewDidLayoutSubviews()")
     keyboardContext.syncAfterLayout(with: self)
+    smartInputCoordinator.syncSystemTopInsetCompensation()
+  }
+
+  override open func viewSafeAreaInsetsDidChange() {
+    super.viewSafeAreaInsetsDidChange()
+    smartInputCoordinator.syncSystemTopInsetCompensation()
   }
 
   override open func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {

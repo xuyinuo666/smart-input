@@ -11,15 +11,10 @@ final class SmartInputQuickMenuView: UIView {
   enum Mode {
     case menu
     case schemaSwitcher
-    case heightAdjuster
   }
 
   var onSelectToolbarAction: ((EnhancedToolbarAction) -> Void)?
   var onSelectSchema: ((RimeSchema) -> Void)?
-  var onAdjustHeightDelta: ((Double) -> Void)?
-  var onResetHeight: (() -> Void)?
-  var onAdjustTopStripDelta: ((Double) -> Void)?
-  var onResetTopStrip: (() -> Void)?
   var onDismiss: (() -> Void)?
 
   private var mode: Mode
@@ -28,8 +23,6 @@ final class SmartInputQuickMenuView: UIView {
   private let schemas: [RimeSchema]
   private let currentSchemaId: String?
   private var isPredictionEnabled: Bool
-  private var currentHeightOffset: Double
-  private var currentTopStripOffset: Double
 
   private let headerBar = UIView()
   private let backButton = UIButton(type: .system)
@@ -43,18 +36,14 @@ final class SmartInputQuickMenuView: UIView {
     toolbarItems: [EnhancedToolbarAction],
     schemas: [RimeSchema],
     currentSchemaId: String?,
-    isPredictionEnabled: Bool,
-    currentHeightOffset: Double,
-    currentTopStripOffset: Double = 0
+    isPredictionEnabled: Bool
   ) {
     self.mode = mode
     self.theme = theme
-    self.toolbarItems = toolbarItems
+    self.toolbarItems = toolbarItems.filter { $0 != .keyboardHeight }
     self.schemas = schemas
     self.currentSchemaId = currentSchemaId
     self.isPredictionEnabled = isPredictionEnabled
-    self.currentHeightOffset = currentHeightOffset
-    self.currentTopStripOffset = currentTopStripOffset
     super.init(frame: .zero)
     setupViews()
     rebuildContent()
@@ -122,20 +111,6 @@ final class SmartInputQuickMenuView: UIView {
     ])
   }
 
-  func updateHeightOffset(_ offset: Double) {
-    currentHeightOffset = offset
-    if mode == .heightAdjuster {
-      rebuildContent()
-    }
-  }
-
-  func updateTopStripOffset(_ offset: Double) {
-    currentTopStripOffset = offset
-    if mode == .heightAdjuster {
-      rebuildContent()
-    }
-  }
-
   private func rebuildContent() {
     for sub in contentStack.arrangedSubviews {
       contentStack.removeArrangedSubview(sub)
@@ -153,10 +128,6 @@ final class SmartInputQuickMenuView: UIView {
     case .schemaSwitcher:
       titleLabel.text = "切换输入方案"
       buildSchemaSection()
-
-    case .heightAdjuster:
-      titleLabel.text = "调节键盘高度"
-      buildHeightAdjusterSection()
     }
   }
 
@@ -247,83 +218,6 @@ final class SmartInputQuickMenuView: UIView {
     }
 
     contentStack.addArrangedSubview(listStack)
-  }
-
-  private func buildHeightAdjusterSection() {
-    let valInt = Int(currentHeightOffset.rounded())
-    let signed = valInt > 0 ? "+\(valInt) pt" : "\(valInt) pt"
-
-    let readout = UILabel()
-    readout.text = "当前高度偏移：\(signed)"
-    readout.font = .monospacedDigitSystemFont(ofSize: 16, weight: .semibold)
-    readout.textColor = theme.primaryTextColor
-    readout.textAlignment = .center
-    contentStack.addArrangedSubview(readout)
-
-    let row = UIStackView()
-    row.axis = .horizontal
-    row.distribution = .fillEqually
-    row.spacing = 10
-
-    let minusBtn = makeHeightButton(title: "-8 pt") { [weak self] in
-      self?.onAdjustHeightDelta?(-8)
-    }
-    let resetBtn = makeHeightButton(title: "恢复默认") { [weak self] in
-      self?.onResetHeight?()
-    }
-    let plusBtn = makeHeightButton(title: "+8 pt") { [weak self] in
-      self?.onAdjustHeightDelta?(8)
-    }
-
-    row.addArrangedSubview(minusBtn)
-    row.addArrangedSubview(resetBtn)
-    row.addArrangedSubview(plusBtn)
-    contentStack.addArrangedSubview(row)
-
-    let topVal = Int(currentTopStripOffset.rounded())
-    let effectiveTop = max(0, 22 + topVal)
-    let topSigned = topVal > 0 ? "+\(topVal) pt" : "\(topVal) pt"
-    let topReadout = UILabel()
-    topReadout.text = effectiveTop == 0
-      ? "顶部拼音/留白栏：\(topSigned)（已收起）"
-      : "顶部拼音/留白栏：\(topSigned)（约 \(effectiveTop) pt）"
-    topReadout.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
-    topReadout.textColor = theme.primaryTextColor
-    topReadout.textAlignment = .center
-    contentStack.addArrangedSubview(topReadout)
-
-    let topRow = UIStackView()
-    topRow.axis = .horizontal
-    topRow.distribution = .fillEqually
-    topRow.spacing = 10
-
-    let topMinusBtn = makeHeightButton(title: "-4 pt") { [weak self] in
-      self?.onAdjustTopStripDelta?(-4)
-    }
-    let topResetBtn = makeHeightButton(title: "恢复默认") { [weak self] in
-      self?.onResetTopStrip?()
-    }
-    let topPlusBtn = makeHeightButton(title: "+4 pt") { [weak self] in
-      self?.onAdjustTopStripDelta?(4)
-    }
-
-    topRow.addArrangedSubview(topMinusBtn)
-    topRow.addArrangedSubview(topResetBtn)
-    topRow.addArrangedSubview(topPlusBtn)
-    contentStack.addArrangedSubview(topRow)
-  }
-
-  private func makeHeightButton(title: String, handler: @escaping () -> Void) -> UIButton {
-    let btn = UIButton(type: .system)
-    var config = UIButton.Configuration.filled()
-    config.baseBackgroundColor = theme.cardBackgroundColor
-    config.baseForegroundColor = theme.primaryTextColor
-    config.cornerStyle = .medium
-    config.title = title
-    config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 8, bottom: 12, trailing: 8)
-    btn.configuration = config
-    btn.addAction(UIAction { _ in handler() }, for: .touchUpInside)
-    return btn
   }
 
   @objc private func handleDismiss() {

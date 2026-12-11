@@ -1,11 +1,11 @@
 # iOS 26 Native T9 Skin for Yuanshu / Hamster
 preeditHeight: 24
-toolbarHeight: 74
+toolbarHeight: 84
 keyboardHeight: 220
 
 _palette:
   keyboardBg: &keyboardBg '#1B1B1D01'
-  dividerColor: &dividerColor '#FFFFFF1C'
+  dividerColor: &dividerColor '#FFFFFF24'
   charKeyBg: &charKeyBg '#FFFFFF2A'
   charKeyHighlight: &charKeyHighlight '#FFFFFF47'
   charKeyLowerEdge: &charKeyLowerEdge '#00000033'
@@ -133,13 +133,13 @@ toolbarLayout:
         - Cell: toolbarDismissBtn
 
 topStripRowStyle:
-  size: { height: '22/74' }
+  size: { height: '32/84' }
 
 candidateRowStyle:
-  size: { height: '52/74' }
+  size: { height: '52/84' }
 
 toolbarTopStrip:
-  backgroundStyle: transparentBg
+  backgroundStyle: topDividerStripBg
   disabled: true
 
 toolbarMenuBtn:
@@ -153,8 +153,8 @@ toolbarMenuIcon:
   systemImageName: { ios: line.3.horizontal, android: menu }
   fontSize: 16
   fontWeight: regular
-  normalColor: *textMuted
-  highlightColor: *textPrimary
+  normalColor: *textPrimary
+  highlightColor: *textMuted
 
 toolbarSpacer:
   backgroundStyle: transparentBg
@@ -189,7 +189,7 @@ t9PinyinStrip:
   cellStyle: t9PinyinCellStyle
 
 t9PinyinCellStyle:
-  insets: { top: 1, left: 2, bottom: 1, right: 2 }
+  insets: { top: 2, left: 2, bottom: 2, right: 2 }
   backgroundStyle: t9PinyinCellBg
   foregroundStyle: t9PinyinCellFg
 
@@ -201,7 +201,7 @@ t9PinyinCellBg:
 
 t9PinyinCellFg:
   buttonStyleType: text
-  fontSize: 15
+  fontSize: 17
   fontWeight: regular
   normalColor: *textPrimary
   highlightColor: *textPrimary
@@ -230,7 +230,7 @@ horizontalCandidateStyle:
   indexFontSize: 11
 
 expandFilterBtn:
-  size: { width: 40 }
+  size: { width: 44 }
   backgroundStyle: transparentBg
   foregroundStyle: expandChevronIcon
   action: { shortcut: '#candidateFilterPanelToggle' }
@@ -242,7 +242,7 @@ candidateVertDivider:
 
 candidateVertDividerBg:
   buttonStyleType: geometry
-  insets: { top: 12, left: 0, bottom: 12, right: 0 }
+  insets: { top: 11, left: 0, bottom: 11, right: 0 }
   normalColor: *dividerColor
   highlightColor: *dividerColor
 

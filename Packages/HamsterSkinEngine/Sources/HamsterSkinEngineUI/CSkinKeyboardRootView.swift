@@ -50,8 +50,33 @@ public final class CSkinToolbarTapButton: UIView {
       if abs(oldValue - horizontalEdgeInset) > 0.25 { setNeedsLayout() }
     }
   }
+  /// Horizontal center distance from the button's outer screen edge (native iOS 26 uses `22 pt` inside a `44 pt` slot).
+  public var iconCenterOffsetFromEdge: CGFloat = 22 {
+    didSet {
+      if abs(oldValue - iconCenterOffsetFromEdge) > 0.25 { setNeedsLayout() }
+    }
+  }
+  /// Whether to render the native iOS 26 vertical hairline separator adjacent to the button slot.
+  public var showsVerticalDivider: Bool = true {
+    didSet {
+      verticalDividerView.isHidden = !showsVerticalDivider
+      if oldValue != showsVerticalDivider { setNeedsLayout() }
+    }
+  }
+  /// Horizontal distance from the outer screen edge to the vertical hairline divider (`44 pt` in native iOS 26).
+  public var verticalDividerOffsetFromEdge: CGFloat = 44 {
+    didSet {
+      if abs(oldValue - verticalDividerOffsetFromEdge) > 0.25 { setNeedsLayout() }
+    }
+  }
+  public var verticalDividerColor: UIColor = UIColor.black.withAlphaComponent(0.10) {
+    didSet {
+      verticalDividerView.backgroundColor = verticalDividerColor
+    }
+  }
 
   private let iconImageView = UIImageView(frame: .zero)
+  private let verticalDividerView = UIView(frame: .zero)
   private var isTrackingTouch = false
 
   public override init(frame: CGRect) {
@@ -67,6 +92,11 @@ public final class CSkinToolbarTapButton: UIView {
     iconImageView.isUserInteractionEnabled = false
     iconImageView.contentMode = .center
     addSubview(iconImageView)
+
+    verticalDividerView.isUserInteractionEnabled = false
+    verticalDividerView.backgroundColor = verticalDividerColor
+    verticalDividerView.isHidden = !showsVerticalDivider
+    addSubview(verticalDividerView)
   }
 
   @available(*, unavailable)
@@ -76,6 +106,14 @@ public final class CSkinToolbarTapButton: UIView {
 
   public var iconFrame: CGRect {
     iconImageView.frame
+  }
+
+  public var verticalDividerFrame: CGRect {
+    verticalDividerView.frame
+  }
+
+  public var isVerticalDividerVisible: Bool {
+    !verticalDividerView.isHidden
   }
 
   public func configure(image: UIImage?, tintColor: UIColor, accessibilityLabel: String) {
@@ -93,10 +131,19 @@ public final class CSkinToolbarTapButton: UIView {
     let boxW = max(24, ceil(iconSize.width))
     let boxH = max(24, ceil(iconSize.height))
     let x: CGFloat = (horizontalAlignment == .left)
-      ? horizontalEdgeInset
-      : max(0, bounds.width - horizontalEdgeInset - boxW)
+      ? max(0, iconCenterOffsetFromEdge - boxW / 2.0)
+      : max(0, bounds.width - iconCenterOffsetFromEdge - boxW / 2.0)
     let y: CGFloat = rowTop + (rowHeight - boxH) / 2.0
     iconImageView.frame = CGRect(x: x, y: y, width: boxW, height: boxH)
+
+    if showsVerticalDivider {
+      let dividerH = min(30, max(16, rowHeight - 22))
+      let dividerY = rowTop + (rowHeight - dividerH) / 2.0
+      let dividerX: CGFloat = (horizontalAlignment == .left)
+        ? min(bounds.width - 1, verticalDividerOffsetFromEdge)
+        : max(0, bounds.width - verticalDividerOffsetFromEdge - 1)
+      verticalDividerView.frame = CGRect(x: dividerX, y: dividerY, width: 1, height: dividerH)
+    }
   }
 
   public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -160,7 +207,7 @@ public final class CSkinKeyboardRootView: UIView {
   public private(set) var deviceIdiom: CSkinDeviceIdiom = .phone
   public private(set) var orientation: CSkinOrientation = .portrait
   public private(set) var runtimeContext = CSkinRuntimeContext()
-  public private(set) var preferredTotalHeight: CGFloat = 294
+  public private(set) var preferredTotalHeight: CGFloat = 304
 
   public var heightConfig: KeyboardHeightConfig = .default {
     didSet {
@@ -169,6 +216,31 @@ public final class CSkinKeyboardRootView: UIView {
         notifyPreferredHeightIfChanged()
       }
     }
+  }
+
+  /// Automatic compensation (in pt) subtracted from `topStripRowStyle` when iOS 26 exposes
+  /// a non-zero system top chrome inset to the keyboard extension, keeping total visual height
+  /// uniform across host apps while preserving at least 18pt for T9 pinyin syllables.
+  public var systemTopInsetCompensation: CGFloat = 0 {
+    didSet {
+      let clamped = min(max(0, systemTopInsetCompensation), 14)
+      if clamped != systemTopInsetCompensation {
+        systemTopInsetCompensation = clamped
+      }
+      if abs(oldValue - clamped) > 0.25 {
+        setNeedsLayout()
+        notifyPreferredHeightIfChanged()
+      }
+    }
+  }
+
+  private var effectiveHeightConfig: KeyboardHeightConfig {
+    guard systemTopInsetCompensation > 0.25 else {
+      return heightConfig
+    }
+    var adjusted = heightConfig
+    adjusted.topStripOffset = heightConfig.topStripOffset - Double(systemTopInsetCompensation)
+    return adjusted
   }
 
   public var inlineInputMode: Bool = true {
@@ -524,9 +596,11 @@ public final class CSkinKeyboardRootView: UIView {
 
   private func syncCustomToolbarButtons() {
     let isDark = (appearance == .dark)
-    let defaultTint = isDark
-      ? UIColor(white: 0.78, alpha: 1.0)
-      : UIColor(red: 0x5A / 255.0, green: 0x60 / 255.0, blue: 0x6B / 255.0, alpha: 1.0)
+    // Match native iOS 26 T9 crisp primary ink (`#000000` light / `#FFFFFF` dark) and separator hairline.
+    let defaultTint: UIColor = isDark ? .white : .black
+    let dividerColor: UIColor = isDark
+      ? UIColor.white.withAlphaComponent(0.14)
+      : UIColor.black.withAlphaComponent(0.10)
     func apply(_ config: CSkinCustomToolbarButton?, to button: CSkinToolbarTapButton, hiddenYamlNames: [String]) {
       if let cfg = config {
         if button.superview !== toolbarContainer {
@@ -542,6 +616,8 @@ public final class CSkinKeyboardRootView: UIView {
         } else {
           tint = defaultTint
         }
+        button.verticalDividerColor = dividerColor
+        button.showsVerticalDivider = true
         button.configure(image: image, tintColor: tint, accessibilityLabel: cfg.accessibilityLabel)
         toolbarContainer.bringSubviewToFront(button)
         for name in hiddenYamlNames {
@@ -573,7 +649,7 @@ public final class CSkinKeyboardRootView: UIView {
         if let strip = CSkinLayoutCalculator.topStripAdjustment(
           layout: layout,
           baseToolbarHeight: baseToolbarH,
-          heightConfig: heightConfig
+          heightConfig: effectiveHeightConfig
         ) {
           return CGFloat(strip.effectiveTopStripHeight)
         }
@@ -588,7 +664,9 @@ public final class CSkinKeyboardRootView: UIView {
       customLeftToolbarButton.frame = CGRect(x: 0, y: 0, width: leftWidth, height: tbBounds.height)
       customLeftToolbarButton.horizontalAlignment = .left
       customLeftToolbarButton.topContentInset = topStripOffset
-      customLeftToolbarButton.horizontalEdgeInset = 20
+      customLeftToolbarButton.iconCenterOffsetFromEdge = 22
+      customLeftToolbarButton.verticalDividerOffsetFromEdge = 44
+      customLeftToolbarButton.showsVerticalDivider = true
       toolbarContainer.bringSubviewToFront(customLeftToolbarButton)
     }
 
@@ -601,7 +679,9 @@ public final class CSkinKeyboardRootView: UIView {
       )
       customRightToolbarButton.horizontalAlignment = .right
       customRightToolbarButton.topContentInset = topStripOffset
-      customRightToolbarButton.horizontalEdgeInset = 20
+      customRightToolbarButton.iconCenterOffsetFromEdge = 22
+      customRightToolbarButton.verticalDividerOffsetFromEdge = 44
+      customRightToolbarButton.showsVerticalDivider = true
       toolbarContainer.bringSubviewToFront(customRightToolbarButton)
     }
   }
@@ -667,7 +747,7 @@ public final class CSkinKeyboardRootView: UIView {
       screenHeight: screenHeight,
       inlineInputMode: inlineInputMode,
       orientation: orientation,
-      heightConfig: heightConfig
+      heightConfig: effectiveHeightConfig
     )
     if !inlineInputMode, frames.preeditFrame.height > 0 {
       let minRequiredPreeditH = ceil(Double(preeditView.currentFontPointSize) + 10.0)
@@ -724,7 +804,7 @@ public final class CSkinKeyboardRootView: UIView {
     if let strip = CSkinLayoutCalculator.topStripAdjustment(
       layout: layout,
       baseToolbarHeight: baseToolbarH,
-      heightConfig: heightConfig
+      heightConfig: effectiveHeightConfig
     ), abs(strip.delta) > 0.001 {
       toolbarOverrides = [
         "topStripRowStyle": strip.effectiveTopStripHeight,

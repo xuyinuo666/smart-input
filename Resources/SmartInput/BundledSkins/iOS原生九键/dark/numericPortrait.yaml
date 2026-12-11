@@ -1,11 +1,11 @@
 # iOS 26 Native T9 Skin for Yuanshu / Hamster
 preeditHeight: 24
-toolbarHeight: 74
+toolbarHeight: 84
 keyboardHeight: 220
 
 _palette:
   keyboardBg: &keyboardBg '#1B1B1D01'
-  dividerColor: &dividerColor '#FFFFFF1C'
+  dividerColor: &dividerColor '#FFFFFF24'
   charKeyBg: &charKeyBg '#FFFFFF2A'
   charKeyHighlight: &charKeyHighlight '#FFFFFF47'
   charKeyLowerEdge: &charKeyLowerEdge '#00000033'
@@ -69,6 +69,12 @@ keyStrikeAnim:
   endPosition: { x: 0, y: 1.8 }
   endScale: 0.97
 
+topDividerStripBg:
+  buttonStyleType: geometry
+  normalColor: *keyboardBg
+  normalLowerEdgeColor: *dividerColor
+  lowerEdgeHeight: 1
+
 accentKeyBg:
   buttonStyleType: geometry
   insets: { top: 3.5, left: 3.0, bottom: 3.5, right: 3.0 }
@@ -128,13 +134,13 @@ toolbarLayout:
         - Cell: toolbarDismissBtn
 
 topStripRowStyle:
-  size: { height: '22/74' }
+  size: { height: '32/84' }
 
 candidateRowStyle:
-  size: { height: '52/74' }
+  size: { height: '52/84' }
 
 toolbarTopSpacer:
-  backgroundStyle: transparentBg
+  backgroundStyle: topDividerStripBg
   disabled: true
 
 toolbarMenuBtn:
@@ -148,8 +154,8 @@ toolbarMenuIcon:
   systemImageName: { ios: line.3.horizontal, android: menu }
   fontSize: 16
   fontWeight: regular
-  normalColor: *textMuted
-  highlightColor: *textPrimary
+  normalColor: *textPrimary
+  highlightColor: *textMuted
 
 toolbarSpacer:
   backgroundStyle: transparentBg
@@ -200,7 +206,7 @@ horizontalCandidateStyle:
   indexFontSize: 11
 
 expandFilterBtn:
-  size: { width: 40 }
+  size: { width: 44 }
   backgroundStyle: transparentBg
   foregroundStyle: expandChevronIcon
   action: { shortcut: '#candidateFilterPanelToggle' }
@@ -212,7 +218,7 @@ candidateVertDivider:
 
 candidateVertDividerBg:
   buttonStyleType: geometry
-  insets: { top: 12, left: 0, bottom: 12, right: 0 }
+  insets: { top: 11, left: 0, bottom: 11, right: 0 }
   normalColor: *dividerColor
   highlightColor: *dividerColor
 

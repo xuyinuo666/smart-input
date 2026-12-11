@@ -5,7 +5,7 @@ keyboardHeight: 162
 
 _palette:
   keyboardBg: &keyboardBg '#1B1B1D01'
-  dividerColor: &dividerColor '#FFFFFF1C'
+  dividerColor: &dividerColor '#FFFFFF24'
   charKeyBg: &charKeyBg '#FFFFFF2A'
   charKeyHighlight: &charKeyHighlight '#FFFFFF47'
   charKeyLowerEdge: &charKeyLowerEdge '#00000033'
@@ -100,8 +100,8 @@ toolbarMenuIcon:
   systemImageName: { ios: line.3.horizontal, android: menu }
   fontSize: 16
   fontWeight: regular
-  normalColor: *textMuted
-  highlightColor: *textPrimary
+  normalColor: *textPrimary
+  highlightColor: *textMuted
 
 toolbarSpacer:
   backgroundStyle: transparentBg
@@ -147,7 +147,7 @@ horizontalCandidateStyle:
   indexFontSize: 11
 
 expandFilterBtn:
-  size: { width: 40 }
+  size: { width: 44 }
   backgroundStyle: transparentBg
   foregroundStyle: expandChevronIcon
   action: { shortcut: '#candidateFilterPanelToggle' }

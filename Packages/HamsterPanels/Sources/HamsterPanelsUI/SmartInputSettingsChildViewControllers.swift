@@ -188,181 +188,6 @@ public final class SmartInputSkinPickerViewController: UITableViewController, UI
   }
 }
 
-// MARK: - 2. Keyboard Height Slider VC
-
-public final class SmartInputKeyboardHeightViewController: UITableViewController {
-  private let settingsStore: SmartInputSettingsStore
-  private weak var delegate: SmartInputSettingsDelegate?
-  private var settings: SmartInputSettings
-
-  private let portraitValueLabel = UILabel()
-  private let portraitSlider = UISlider()
-  private let landscapeValueLabel = UILabel()
-  private let landscapeSlider = UISlider()
-  private let topStripValueLabel = UILabel()
-  private let topStripSlider = UISlider()
-
-  public init(
-    settingsStore: SmartInputSettingsStore = .shared,
-    delegate: SmartInputSettingsDelegate? = nil
-  ) {
-    self.settingsStore = settingsStore
-    self.delegate = delegate
-    self.settings = settingsStore.load()
-    super.init(style: .insetGrouped)
-  }
-
-  public required init?(coder: NSCoder) {
-    self.settingsStore = .shared
-    self.settings = settingsStore.load()
-    super.init(style: .insetGrouped)
-  }
-
-  public override func viewDidLoad() {
-    super.viewDidLoad()
-    title = "键盘高度调节"
-    configureSliders()
-  }
-
-  private func configureSliders() {
-    portraitSlider.minimumValue = Float(SmartInputSettings.portraitOffsetRange.lowerBound)
-    portraitSlider.maximumValue = Float(SmartInputSettings.portraitOffsetRange.upperBound)
-    portraitSlider.value = Float(settings.keyboardHeightPortraitOffset)
-    portraitSlider.addTarget(self, action: #selector(handlePortraitChanged(_:)), for: .valueChanged)
-
-    landscapeSlider.minimumValue = Float(SmartInputSettings.landscapeOffsetRange.lowerBound)
-    landscapeSlider.maximumValue = Float(SmartInputSettings.landscapeOffsetRange.upperBound)
-    landscapeSlider.value = Float(settings.keyboardHeightLandscapeOffset)
-    landscapeSlider.addTarget(self, action: #selector(handleLandscapeChanged(_:)), for: .valueChanged)
-
-    topStripSlider.minimumValue = Float(SmartInputSettings.toolbarTopStripHeightOffsetRange.lowerBound)
-    topStripSlider.maximumValue = Float(SmartInputSettings.toolbarTopStripHeightOffsetRange.upperBound)
-    topStripSlider.value = Float(settings.toolbarTopStripHeightOffset)
-    topStripSlider.addTarget(self, action: #selector(handleTopStripChanged(_:)), for: .valueChanged)
-
-    updateLabels()
-  }
-
-  private func updateLabels() {
-    let p = Int(settings.keyboardHeightPortraitOffset.rounded())
-    let l = Int(settings.keyboardHeightLandscapeOffset.rounded())
-    let t = Int(settings.toolbarTopStripHeightOffset.rounded())
-    let effectiveTop = max(0, 22 + t)
-    portraitValueLabel.text = "竖屏高度偏移：\(p > 0 ? "+\(p)" : "\(p)") pt"
-    landscapeValueLabel.text = "横屏高度偏移：\(l > 0 ? "+\(l)" : "\(l)") pt"
-    topStripValueLabel.text = effectiveTop == 0
-      ? "顶部拼音/留白栏：\(t) pt（已收起）"
-      : "顶部拼音/留白栏：\(t > 0 ? "+\(t)" : "\(t)") pt（约 \(effectiveTop) pt）"
-  }
-
-  public override func numberOfSections(in tableView: UITableView) -> Int {
-    4
-  }
-
-  public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-    1
-  }
-
-  public override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-    switch section {
-    case 0: return "竖屏高度（-60 pt ~ +120 pt）"
-    case 1: return "横屏高度（-40 pt ~ +80 pt）"
-    case 2: return "顶部拼音 / 留白栏高度（-32 pt ~ +30 pt）"
-    default: return nil
-    }
-  }
-
-  public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-    if section == 2 {
-      return "控制候选栏上方（九宫格拼音条/留白区域）的高度，默认 22 pt；调至 -22 pt 及以下可完全收起该区域，不影响下方候选栏和按键区高度。"
-    }
-    return nil
-  }
-
-  public override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    switch indexPath.section {
-    case 0:
-      return makeSliderCell(label: portraitValueLabel, slider: portraitSlider)
-    case 1:
-      return makeSliderCell(label: landscapeValueLabel, slider: landscapeSlider)
-    case 2:
-      return makeSliderCell(label: topStripValueLabel, slider: topStripSlider)
-    default:
-      let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
-      cell.textLabel?.text = "恢复默认高度"
-      cell.textLabel?.textColor = .systemBlue
-      cell.textLabel?.textAlignment = .center
-      return cell
-    }
-  }
-
-  public override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-    tableView.deselectRow(at: indexPath, animated: true)
-    if indexPath.section == 3 {
-      settings = settingsStore.update { s in
-        s.keyboardHeightPortraitOffset = 0
-        s.keyboardHeightLandscapeOffset = 0
-        s.toolbarTopStripHeightOffset = 0
-      }
-      portraitSlider.setValue(0, animated: true)
-      landscapeSlider.setValue(0, animated: true)
-      topStripSlider.setValue(0, animated: true)
-      updateLabels()
-      delegate?.smartInputSettingsDidChange(settings)
-    }
-  }
-
-  private func makeSliderCell(label: UILabel, slider: UISlider) -> UITableViewCell {
-    let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
-    cell.selectionStyle = .none
-
-    label.removeFromSuperview()
-    slider.removeFromSuperview()
-    label.translatesAutoresizingMaskIntoConstraints = false
-    label.font = .monospacedDigitSystemFont(ofSize: 14, weight: .medium)
-    label.textColor = .label
-
-    slider.translatesAutoresizingMaskIntoConstraints = false
-
-    cell.contentView.addSubview(label)
-    cell.contentView.addSubview(slider)
-
-    NSLayoutConstraint.activate([
-      label.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 12),
-      label.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
-      label.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
-
-      slider.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 8),
-      slider.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
-      slider.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
-      slider.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -12),
-    ])
-
-    return cell
-  }
-
-  @objc private func handlePortraitChanged(_ sender: UISlider) {
-    let snapped = (Double(sender.value) / 2.0).rounded() * 2.0
-    settings = settingsStore.update { $0.keyboardHeightPortraitOffset = snapped }
-    updateLabels()
-    delegate?.smartInputSettingsDidChange(settings)
-  }
-
-  @objc private func handleLandscapeChanged(_ sender: UISlider) {
-    let snapped = (Double(sender.value) / 2.0).rounded() * 2.0
-    settings = settingsStore.update { $0.keyboardHeightLandscapeOffset = snapped }
-    updateLabels()
-    delegate?.smartInputSettingsDidChange(settings)
-  }
-
-  @objc private func handleTopStripChanged(_ sender: UISlider) {
-    let snapped = (Double(sender.value) / 2.0).rounded() * 2.0
-    settings = settingsStore.update { $0.toolbarTopStripHeightOffset = snapped }
-    updateLabels()
-    delegate?.smartInputSettingsDidChange(settings)
-  }
-}
-
 // MARK: - 3. Clipboard History Management VC
 
 public final class SmartInputClipboardHistoryViewController: UITableViewController, UISearchResultsUpdating {
@@ -744,22 +569,24 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     self.settingsStore = settingsStore
     self.delegate = delegate
     let loaded = settingsStore.load()
-    self.leftAction = loaded.toolbarLeftAction
-    self.rightAction = loaded.toolbarRightAction
+    self.leftAction = loaded.toolbarLeftAction == .keyboardHeight ? .menu : loaded.toolbarLeftAction
+    self.rightAction = loaded.toolbarRightAction == .keyboardHeight ? .dismiss : loaded.toolbarRightAction
     self.iconPointSize = loaded.toolbarIconPointSize
-    self.enabledItems = loaded.enhancedToolbarItems
-    self.disabledItems = EnhancedToolbarAction.allCases.filter { !loaded.enhancedToolbarItems.contains($0) }
+    let filteredEnabled = loaded.enhancedToolbarItems.filter { $0 != .keyboardHeight }
+    self.enabledItems = filteredEnabled
+    self.disabledItems = EnhancedToolbarAction.userConfigurableActions.filter { !filteredEnabled.contains($0) }
     super.init(style: .insetGrouped)
   }
 
   public required init?(coder: NSCoder) {
     self.settingsStore = .shared
     let loaded = settingsStore.load()
-    self.leftAction = loaded.toolbarLeftAction
-    self.rightAction = loaded.toolbarRightAction
+    self.leftAction = loaded.toolbarLeftAction == .keyboardHeight ? .menu : loaded.toolbarLeftAction
+    self.rightAction = loaded.toolbarRightAction == .keyboardHeight ? .dismiss : loaded.toolbarRightAction
     self.iconPointSize = loaded.toolbarIconPointSize
-    self.enabledItems = loaded.enhancedToolbarItems
-    self.disabledItems = EnhancedToolbarAction.allCases.filter { !loaded.enhancedToolbarItems.contains($0) }
+    let filteredEnabled = loaded.enhancedToolbarItems.filter { $0 != .keyboardHeight }
+    self.enabledItems = filteredEnabled
+    self.disabledItems = EnhancedToolbarAction.userConfigurableActions.filter { !filteredEnabled.contains($0) }
     super.init(style: .insetGrouped)
   }
 
@@ -839,7 +666,7 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     let title = isLeft ? "选择左侧按钮功能" : "选择右侧按钮功能"
     let current = isLeft ? leftAction : rightAction
     let sheet = UIAlertController(title: title, message: "保存后键盘对应位置的按钮图标和功能会立即切换", preferredStyle: .actionSheet)
-    for action in EnhancedToolbarAction.allCases {
+    for action in EnhancedToolbarAction.userConfigurableActions {
       let label = action == current ? "✓ \(action.displayName)" : action.displayName
       sheet.addAction(UIAlertAction(title: label, style: .default) { [weak self] _ in
         guard let self = self else { return }

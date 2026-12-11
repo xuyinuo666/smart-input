@@ -104,7 +104,6 @@ public final class SmartInputSettingsViewController: UITableViewController {
   private enum Section: Int, CaseIterable {
     case preset
     case skinEngine
-    case keyboardHeight
     case prediction
     case clipboardAndPhrases
     case toolbar
@@ -175,7 +174,6 @@ public final class SmartInputSettingsViewController: UITableViewController {
     switch sec {
     case .preset: return 1
     case .skinEngine: return 3
-    case .keyboardHeight: return 1
     case .prediction: return 9
     case .clipboardAndPhrases: return 7
     case .toolbar: return 1
@@ -188,7 +186,6 @@ public final class SmartInputSettingsViewController: UITableViewController {
     switch sec {
     case .preset: return "快速推荐"
     case .skinEngine: return "CSkin 皮肤引擎"
-    case .keyboardHeight: return "键盘高度"
     case .prediction: return "智能联想与内嵌候选"
     case .clipboardAndPhrases:
       return settings.enableCloudClipboardSync
@@ -257,15 +254,6 @@ public final class SmartInputSettingsViewController: UITableViewController {
         cell.accessoryType = .disclosureIndicator
         return cell
       }
-
-    case .keyboardHeight:
-      let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
-      cell.textLabel?.text = "调节键盘高度"
-      let p = Int(settings.keyboardHeightPortraitOffset.rounded())
-      let l = Int(settings.keyboardHeightLandscapeOffset.rounded())
-      cell.detailTextLabel?.text = "竖 \(formatSigned(p)) / 横 \(formatSigned(l))"
-      cell.accessoryType = .disclosureIndicator
-      return cell
 
     case .prediction:
       switch indexPath.row {
@@ -422,10 +410,6 @@ public final class SmartInputSettingsViewController: UITableViewController {
         let vc = SmartInputSkinPickerViewController(settingsStore: settingsStore, delegate: delegate)
         navigationController?.pushViewController(vc, animated: true)
       }
-
-    case .keyboardHeight:
-      let vc = SmartInputKeyboardHeightViewController(settingsStore: settingsStore, delegate: delegate)
-      navigationController?.pushViewController(vc, animated: true)
 
     case .prediction:
       switch indexPath.row {
@@ -610,10 +594,6 @@ public final class SmartInputSettingsViewController: UITableViewController {
     mutateSettings { $0.wholeWordPromotionThreshold = threshold }
     let indexPath = IndexPath(row: 2, section: Section.prediction.rawValue)
     tableView.reloadRows(at: [indexPath], with: .none)
-  }
-
-  private func formatSigned(_ value: Int) -> String {
-    value > 0 ? "+\(value)" : "\(value)"
   }
 }
 #endif

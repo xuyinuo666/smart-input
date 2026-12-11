@@ -480,7 +480,7 @@ public final class CSkinT9PinyinStripView: UIView, UICollectionViewDataSource, U
 
   public var onSelectSyllable: ((String) -> Void)?
 
-  /// Whether the T9 strip divider background is currently visible (`false` when no syllables are displayed).
+  /// Whether the T9 strip divider background is currently visible (always visible when configured).
   public var isDividerBackgroundVisible: Bool {
     !(backgroundLayerView?.isHidden ?? true)
   }
@@ -538,7 +538,7 @@ public final class CSkinT9PinyinStripView: UIView, UICollectionViewDataSource, U
          assetCache: assetCache ?? CSkinAssetCache()
        )
     {
-      bgView.isHidden = syllables.isEmpty
+      bgView.isHidden = false
       insertSubview(bgView, belowSubview: collectionView)
       backgroundLayerView = bgView
     }
@@ -557,10 +557,8 @@ public final class CSkinT9PinyinStripView: UIView, UICollectionViewDataSource, U
   }
 
   public func updateSyllables(_ items: [String]) {
-    let changed = (items != syllables)
+    guard items != syllables else { return }
     syllables = items
-    backgroundLayerView?.isHidden = syllables.isEmpty
-    guard changed else { return }
     collectionView.reloadData()
     if !syllables.isEmpty {
       collectionView.setContentOffset(.zero, animated: false)
