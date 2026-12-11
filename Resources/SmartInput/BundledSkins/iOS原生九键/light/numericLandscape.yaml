@@ -129,9 +129,7 @@ toolbarLayout:
   - HStack:
       style: candidateRowStyle
       subviews:
-        - Cell: toolbarMenuBtn
         - Cell: toolbarSpacer
-        - Cell: toolbarDismissBtn
 
 topStripRowStyle:
   size: { height: '24/62' }

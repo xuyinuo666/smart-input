@@ -216,9 +216,11 @@ struct ReturnKeyHasTextTrackerTests {
           "candidateRowStyle": strip.candidateRowHeight,
         ]
       )
-      let dismissCell = try #require(cells.first(where: { $0.name == "toolbarDismissBtn" }))
-      #expect(abs(dismissCell.touchRect.y - expectedTop) < 0.5)
-      #expect(abs(dismissCell.touchRect.height - 52.0) < 0.5)
+      #expect(cells.first(where: { $0.name == "toolbarMenuBtn" }) == nil)
+      #expect(cells.first(where: { $0.name == "toolbarDismissBtn" }) == nil)
+      let spacerCell = try #require(cells.first(where: { $0.name == "toolbarSpacer" }))
+      #expect(abs(spacerCell.touchRect.y - expectedTop) < 0.5)
+      #expect(abs(spacerCell.touchRect.height - 52.0) < 0.5)
     }
   }
 }

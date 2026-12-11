@@ -355,8 +355,9 @@ public final class SmartInputSettingsViewController: UITableViewController {
 
     case .toolbar:
       let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
-      cell.textLabel?.text = "工具栏按钮与位置"
-      cell.detailTextLabel?.text = "左:\(settings.toolbarLeftAction.displayName) · 右:\(settings.toolbarRightAction.displayName)"
+      cell.textLabel?.text = "快捷菜单按钮"
+      let enabledCount = settings.enhancedToolbarItems.filter { $0 != .keyboardHeight }.count
+      cell.detailTextLabel?.text = "已启用 \(enabledCount) 项"
       cell.accessoryType = .disclosureIndicator
       return cell
 

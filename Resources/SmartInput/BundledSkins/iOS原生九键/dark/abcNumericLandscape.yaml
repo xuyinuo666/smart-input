@@ -112,9 +112,7 @@ toolbarStyle:
 toolbarLayout:
   - HStack:
       subviews:
-        - Cell: toolbarMenuBtn
         - Cell: toolbarSpacer
-        - Cell: toolbarDismissBtn
 
 toolbarMenuBtn:
   size: { width: 60 }

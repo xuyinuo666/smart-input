@@ -1184,34 +1184,14 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     syncCustomToolbarButtons(on: root)
   }
 
-  private func makeToolbarButtonDescriptor(for action: EnhancedToolbarAction) -> CSkinCustomToolbarButton {
-    let tintHex: String? = (action == .predictionToggle && settings.enableNextWordPrediction) ? "#007AFF" : nil
-    return CSkinCustomToolbarButton(
-      systemImageName: action.systemImageName,
-      tintColorHex: tintHex,
-      accessibilityLabel: action.displayName,
-      iconPointSize: settings.toolbarIconPointSize
-    )
-  }
-
   private func syncCustomToolbarButtons(on root: CSkinKeyboardRootView) {
-    let leftAction: EnhancedToolbarAction = settings.toolbarLeftAction == .keyboardHeight ? .menu : settings.toolbarLeftAction
-    let rightAction: EnhancedToolbarAction = settings.toolbarRightAction == .keyboardHeight ? .dismiss : settings.toolbarRightAction
+    // Idle toolbar left/right buttons and icons are removed per native iOS 26 style;
+    // candidate-bar `| ⌄` remains active when candidates or predictions are displayed.
     root.setCustomToolbarButtons(
-      left: makeToolbarButtonDescriptor(for: leftAction),
-      right: makeToolbarButtonDescriptor(for: rightAction),
-      onTapLeft: { [weak self] in
-        guard let self = self else { return }
-        self.controller?.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
-        let action: EnhancedToolbarAction = self.settings.toolbarLeftAction == .keyboardHeight ? .menu : self.settings.toolbarLeftAction
-        self.handleEnhancedToolbarAction(action)
-      },
-      onTapRight: { [weak self] in
-        guard let self = self else { return }
-        self.controller?.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
-        let action: EnhancedToolbarAction = self.settings.toolbarRightAction == .keyboardHeight ? .dismiss : self.settings.toolbarRightAction
-        self.handleEnhancedToolbarAction(action)
-      }
+      left: nil,
+      right: nil,
+      onTapLeft: nil,
+      onTapRight: nil
     )
   }
 

@@ -555,12 +555,8 @@ public final class SmartInputPhraseEditorViewController: UITableViewController {
 public final class SmartInputToolbarConfigViewController: UITableViewController {
   private let settingsStore: SmartInputSettingsStore
   private weak var delegate: SmartInputSettingsDelegate?
-  private var leftAction: EnhancedToolbarAction
-  private var rightAction: EnhancedToolbarAction
-  private var iconPointSize: Double
   private var enabledItems: [EnhancedToolbarAction]
   private var disabledItems: [EnhancedToolbarAction]
-  private weak var iconSizeValueLabel: UILabel?
 
   public init(
     settingsStore: SmartInputSettingsStore = .shared,
@@ -569,9 +565,6 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     self.settingsStore = settingsStore
     self.delegate = delegate
     let loaded = settingsStore.load()
-    self.leftAction = loaded.toolbarLeftAction == .keyboardHeight ? .menu : loaded.toolbarLeftAction
-    self.rightAction = loaded.toolbarRightAction == .keyboardHeight ? .dismiss : loaded.toolbarRightAction
-    self.iconPointSize = loaded.toolbarIconPointSize
     let filteredEnabled = loaded.enhancedToolbarItems.filter { $0 != .keyboardHeight }
     self.enabledItems = filteredEnabled
     self.disabledItems = EnhancedToolbarAction.userConfigurableActions.filter { !filteredEnabled.contains($0) }
@@ -581,9 +574,6 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
   public required init?(coder: NSCoder) {
     self.settingsStore = .shared
     let loaded = settingsStore.load()
-    self.leftAction = loaded.toolbarLeftAction == .keyboardHeight ? .menu : loaded.toolbarLeftAction
-    self.rightAction = loaded.toolbarRightAction == .keyboardHeight ? .dismiss : loaded.toolbarRightAction
-    self.iconPointSize = loaded.toolbarIconPointSize
     let filteredEnabled = loaded.enhancedToolbarItems.filter { $0 != .keyboardHeight }
     self.enabledItems = filteredEnabled
     self.disabledItems = EnhancedToolbarAction.userConfigurableActions.filter { !filteredEnabled.contains($0) }
@@ -592,66 +582,34 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
 
   public override func viewDidLoad() {
     super.viewDidLoad()
-    title = "工具栏按钮与位置"
+    title = "快捷菜单按钮"
     navigationItem.rightBarButtonItem = editButtonItem
   }
 
   public override func numberOfSections(in tableView: UITableView) -> Int {
-    3
+    2
   }
 
   public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-    switch section {
-    case 0: return 3
-    case 1: return enabledItems.count
-    default: return disabledItems.count
-    }
+    section == 0 ? enabledItems.count : disabledItems.count
   }
 
   public override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-    switch section {
-    case 0: return "键盘顶部左右按钮（点击更换外观与功能）"
-    case 1: return "快捷菜单内按钮（点击编辑可拖拽排序）"
-    default: return "未启用菜单按钮（点击添加）"
-    }
-  }
-
-  public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-    if section == 0 {
-      return "修改后立即生效：键盘左上角（原菜单按钮）和右上角（原收起按钮）会切换为所选按钮的图标与功能。"
-    }
-    return nil
+    section == 0 ? "快捷菜单内按钮（点击编辑可拖拽排序）" : "未启用菜单按钮（点击添加）"
   }
 
   public override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    if indexPath.section == 0 {
-      if indexPath.row == 2 {
-        return makeIconSizeSliderCell()
-      }
-      let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
-      let action = indexPath.row == 0 ? leftAction : rightAction
-      cell.textLabel?.text = indexPath.row == 0 ? "左侧按钮（原菜单位）" : "右侧按钮（原收起位）"
-      cell.detailTextLabel?.text = action.displayName
-      cell.imageView?.image = UIImage(systemName: action.systemImageName)
-      cell.accessoryType = .disclosureIndicator
-      return cell
-    }
-    let action = indexPath.section == 1 ? enabledItems[indexPath.row] : disabledItems[indexPath.row]
+    let action = indexPath.section == 0 ? enabledItems[indexPath.row] : disabledItems[indexPath.row]
     let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
     cell.textLabel?.text = action.displayName
     cell.imageView?.image = UIImage(systemName: action.systemImageName)
-    cell.accessoryType = indexPath.section == 1 ? .checkmark : .none
+    cell.accessoryType = indexPath.section == 0 ? .checkmark : .none
     return cell
   }
 
   public override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     tableView.deselectRow(at: indexPath, animated: true)
     if indexPath.section == 0 {
-      guard indexPath.row < 2 else { return }
-      presentSlotActionPicker(isLeft: indexPath.row == 0)
-      return
-    }
-    if indexPath.section == 1 {
       let item = enabledItems.remove(at: indexPath.row)
       disabledItems.append(item)
     } else {
@@ -662,33 +620,8 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     tableView.reloadData()
   }
 
-  private func presentSlotActionPicker(isLeft: Bool) {
-    let title = isLeft ? "选择左侧按钮功能" : "选择右侧按钮功能"
-    let current = isLeft ? leftAction : rightAction
-    let sheet = UIAlertController(title: title, message: "保存后键盘对应位置的按钮图标和功能会立即切换", preferredStyle: .actionSheet)
-    for action in EnhancedToolbarAction.userConfigurableActions {
-      let label = action == current ? "✓ \(action.displayName)" : action.displayName
-      sheet.addAction(UIAlertAction(title: label, style: .default) { [weak self] _ in
-        guard let self = self else { return }
-        if isLeft {
-          self.leftAction = action
-        } else {
-          self.rightAction = action
-        }
-        self.saveItems()
-        self.tableView.reloadSections(IndexSet(integer: 0), with: .automatic)
-      })
-    }
-    sheet.addAction(UIAlertAction(title: "取消", style: .cancel))
-    if let pop = sheet.popoverPresentationController {
-      pop.sourceView = view
-      pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
-    }
-    present(sheet, animated: true)
-  }
-
   public override func tableView(_ tableView: UITableView, canMoveRowAt indexPath: IndexPath) -> Bool {
-    indexPath.section == 1
+    indexPath.section == 0
   }
 
   public override func tableView(
@@ -710,8 +643,8 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     targetIndexPathForMoveFromRowAt sourceIndexPath: IndexPath,
     toProposedIndexPath proposedDestinationIndexPath: IndexPath
   ) -> IndexPath {
-    if proposedDestinationIndexPath.section != 1 {
-      return IndexPath(row: max(0, enabledItems.count - 1), section: 1)
+    if proposedDestinationIndexPath.section != 0 {
+      return IndexPath(row: max(0, enabledItems.count - 1), section: 0)
     }
     return proposedDestinationIndexPath
   }
@@ -721,8 +654,8 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     moveRowAt sourceIndexPath: IndexPath,
     to destinationIndexPath: IndexPath
   ) {
-    guard sourceIndexPath.section == 1,
-          destinationIndexPath.section == 1,
+    guard sourceIndexPath.section == 0,
+          destinationIndexPath.section == 0,
           enabledItems.indices.contains(sourceIndexPath.row),
           enabledItems.indices.contains(destinationIndexPath.row) else {
       return
@@ -732,61 +665,8 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     saveItems()
   }
 
-  private func makeIconSizeSliderCell() -> UITableViewCell {
-    let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
-    cell.selectionStyle = .none
-
-    let titleLabel = UILabel()
-    titleLabel.text = "左右按钮图标大小"
-    titleLabel.font = .systemFont(ofSize: 16)
-
-    let valueLabel = UILabel()
-    valueLabel.text = "\(Int(iconPointSize.rounded())) pt"
-    valueLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .medium)
-    valueLabel.textColor = .secondaryLabel
-    valueLabel.textAlignment = .right
-    iconSizeValueLabel = valueLabel
-
-    let headerRow = UIStackView(arrangedSubviews: [titleLabel, valueLabel])
-    headerRow.axis = .horizontal
-    headerRow.alignment = .center
-    headerRow.distribution = .fill
-
-    let slider = UISlider()
-    slider.minimumValue = Float(SmartInputSettings.toolbarIconPointSizeRange.lowerBound)
-    slider.maximumValue = Float(SmartInputSettings.toolbarIconPointSizeRange.upperBound)
-    slider.value = Float(iconPointSize)
-    slider.addTarget(self, action: #selector(handleIconSizeChanged(_:)), for: .valueChanged)
-
-    let stack = UIStackView(arrangedSubviews: [headerRow, slider])
-    stack.translatesAutoresizingMaskIntoConstraints = false
-    stack.axis = .vertical
-    stack.spacing = 8
-
-    cell.contentView.addSubview(stack)
-    NSLayoutConstraint.activate([
-      stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 10),
-      stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -10),
-      stack.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
-      stack.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
-    ])
-    return cell
-  }
-
-  @objc private func handleIconSizeChanged(_ sender: UISlider) {
-    let stepped = Double(sender.value.rounded())
-    sender.value = Float(stepped)
-    guard stepped != iconPointSize else { return }
-    iconPointSize = stepped
-    iconSizeValueLabel?.text = "\(Int(stepped)) pt"
-    saveItems()
-  }
-
   private func saveItems() {
     let updated = settingsStore.update {
-      $0.toolbarLeftAction = leftAction
-      $0.toolbarRightAction = rightAction
-      $0.toolbarIconPointSize = iconPointSize
       $0.enhancedToolbarItems = enabledItems
     }
     delegate?.smartInputSettingsDidChange(updated)

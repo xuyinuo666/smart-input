@@ -1262,14 +1262,17 @@ public final class CSkinKeyboardRootView: UIView {
       switch cmd {
       case .candidateFilterPanelToggle, .candidatesBarStateToggle:
         // When NOT composing RIME pinyin (only post-commit prediction chips are shown),
-        // the right chevron (`⌄`) executes the configured right toolbar action (default: dismissKeyboard)
-        // so tapping `⌄` on the right consistently dismisses the keyboard even right after committing text.
+        // the right chevron (`⌄`) dismisses the keyboard (or runs custom right handler if configured)
+        // so tapping `⌄` on the right cleanly dismisses the keyboard even right after committing text.
         if !runtimeContext.isPreediting,
            !currentCandidates.isEmpty,
-           currentCandidates.allSatisfy(\.isPrediction),
-           let rightHandler = onTapCustomRightToolbar
+           currentCandidates.allSatisfy(\.isPrediction)
         {
-          rightHandler()
+          if let rightHandler = onTapCustomRightToolbar {
+            rightHandler()
+          } else {
+            delegate?.skinKeyboard(self, didTriggerAction: .dismissKeyboard, sourceKey: sourceKey)
+          }
           return
         }
         toggleCandidateFilterPanel()

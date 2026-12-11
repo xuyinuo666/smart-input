@@ -4,6 +4,23 @@ import HamsterSkinEngineUI
 import UIKit
 import XCTest
 
+private final class CapturingSkinDelegate: CSkinKeyboardDelegate {
+  var triggeredActions: [CSkinAction] = []
+
+  func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didTriggerAction action: CSkinAction,
+    sourceKey: String?
+  ) {
+    triggeredActions.append(action)
+  }
+
+  func skinKeyboard(
+    _ rootView: CSkinKeyboardRootView,
+    didSelectCandidate item: CSkinCandidateItem
+  ) {}
+}
+
 @MainActor
 final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
   private func loadBundledSkinPackage() throws -> CSkinPackage {
@@ -120,17 +137,13 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
   }
 
   /// Verifies that when post-commit prediction chips are visible (NOT composing), tapping the right `⌄` chevron
-  /// hits `expandFilterBtn` reliably and invokes the configured right toolbar action (dismissKeyboard),
+  /// hits `expandFilterBtn` reliably and dismisses the keyboard even with idle left/right buttons removed,
   /// while during active RIME composing it opens the candidate filter panel.
   func testRightChevronDismissesDuringPredictionsAndExpandsDuringComposing() throws {
     let root = try makeMountedKeyboard(keyboardType: "pinyin", topStripOffset: 0, width: 440)
-    var rightDismissCount = 0
-    root.setCustomToolbarButtons(
-      left: CSkinCustomToolbarButton(systemImageName: "line.3.horizontal", accessibilityLabel: "工具菜单"),
-      right: CSkinCustomToolbarButton(systemImageName: "chevron.down", accessibilityLabel: "收起键盘"),
-      onTapLeft: {},
-      onTapRight: { rightDismissCount += 1 }
-    )
+    let delegate = CapturingSkinDelegate()
+    root.delegate = delegate
+    root.setCustomToolbarButtons(left: nil, right: nil, onTapLeft: nil, onTapRight: nil)
 
     // 1. Show post-commit predictions (not composing)
     let predictions = [
@@ -150,9 +163,9 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     XCTAssertTrue(root.hitTest(CGPoint(x: chevronInRoot.maxX - 1, y: chevronInRoot.midY), with: nil) === chevronBtn)
     XCTAssertTrue(root.hitTest(CGPoint(x: chevronInRoot.midX, y: max(1, chevronInRoot.minY - 12)), with: nil) === chevronBtn)
 
-    // Tap chevron during predictions -> MUST call rightDismissCount (dismiss keyboard), NOT open filter panel
+    // Tap chevron during predictions -> MUST trigger dismissKeyboard via delegate, NOT open filter panel
     chevronBtn.simulateTapForTesting()
-    XCTAssertEqual(rightDismissCount, 1)
+    XCTAssertEqual(delegate.triggeredActions, [.dismissKeyboard])
     XCTAssertFalse(root.isCandidateFilterPanelVisible)
 
     // 2. Switch to active RIME composing -> tapping chevron MUST open candidate filter panel instead
@@ -166,7 +179,7 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     root.layoutIfNeeded()
 
     chevronBtn.simulateTapForTesting()
-    XCTAssertEqual(rightDismissCount, 1, "Composing chevron must not dismiss keyboard")
+    XCTAssertEqual(delegate.triggeredActions, [.dismissKeyboard], "Composing chevron must not dismiss keyboard")
     XCTAssertTrue(root.isCandidateFilterPanelVisible, "Composing chevron must open candidate filter panel")
   }
 
@@ -213,16 +226,11 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
   }
 
   /// Verifies native iOS 26 fixed keyboard height (84pt toolbar + 220pt keys = 304pt) across
-  /// idle / predictions / composing, always-visible horizontal divider, native left/right vertical
-  /// dividers & 22pt edge centering, and uniform total height under system top-inset compensation.
+  /// idle / predictions / composing, always-visible horizontal divider, NO left/right buttons or icons
+  /// in idle state, retained `| ⌄` in candidate bar, and uniform height under system top-inset compensation.
   func testNativeFixedHeightAlwaysVisibleDividerAndUniformCrossAppCompensation() throws {
     let root = try makeMountedKeyboard(keyboardType: "pinyin", topStripOffset: 0, width: 440)
-    root.setCustomToolbarButtons(
-      left: CSkinCustomToolbarButton(systemImageName: "doc.on.clipboard", accessibilityLabel: "剪贴板", iconPointSize: 16),
-      right: CSkinCustomToolbarButton(systemImageName: "chevron.down", accessibilityLabel: "收起键盘", iconPointSize: 16),
-      onTapLeft: {},
-      onTapRight: {}
-    )
+    root.setCustomToolbarButtons(left: nil, right: nil, onTapLeft: nil, onTapRight: nil)
     root.setNeedsLayout()
     root.layoutIfNeeded()
 
@@ -232,15 +240,19 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     let idleTopStrip = try XCTUnwrap(root.buttonView(named: "toolbarTopStrip"))
     XCTAssertEqual(idleTopStrip.resolvedState.backgroundStyle, "topDividerStripBg")
 
-    // Left and right buttons match native style: centered at 22pt from edge with visible vertical hairline at 44pt
-    let leftBtn = root.leftToolbarButtonView
-    let rightBtn = root.rightToolbarButtonView
-    XCTAssertTrue(leftBtn.isVerticalDividerVisible)
-    XCTAssertTrue(rightBtn.isVerticalDividerVisible)
-    XCTAssertEqual(leftBtn.iconFrame.midX, 22, accuracy: 1.5)
-    XCTAssertEqual(rightBtn.bounds.width - rightBtn.iconFrame.midX, 22, accuracy: 1.5)
-    XCTAssertEqual(leftBtn.verticalDividerFrame.minX, 44, accuracy: 1.0)
-    XCTAssertEqual(rightBtn.bounds.width - rightBtn.verticalDividerFrame.maxX, 44, accuracy: 1.0)
+    // Idle left/right toolbar buttons & icons are completely absent (both custom & YAML)
+    XCTAssertNil(root.buttonView(named: "toolbarMenuBtn"))
+    XCTAssertNil(root.buttonView(named: "toolbarDismissBtn"))
+    XCTAssertTrue(root.leftToolbarButtonView.isHidden)
+    XCTAssertTrue(root.rightToolbarButtonView.isHidden)
+    XCTAssertNil(root.leftToolbarButtonView.superview)
+    XCTAssertNil(root.rightToolbarButtonView.superview)
+    XCTAssertFalse(root.hitTest(CGPoint(x: 22, y: 58), with: nil) === root.leftToolbarButtonView)
+    XCTAssertFalse(root.hitTest(CGPoint(x: 418, y: 58), with: nil) === root.rightToolbarButtonView)
+
+    // Candidate bar keeps `| ⌄` when candidates / predictions appear
+    XCTAssertNotNil(root.buttonView(named: "candidateVertDivider"))
+    XCTAssertNotNil(root.buttonView(named: "expandFilterBtn"))
 
     // T9 strip divider remains always visible across idle, predictions, and active composing
     let t9Strip = try XCTUnwrap(root.activeT9PinyinStripView)
