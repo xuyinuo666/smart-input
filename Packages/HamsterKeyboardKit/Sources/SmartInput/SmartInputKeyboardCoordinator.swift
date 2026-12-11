@@ -65,6 +65,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   private var lastShiftTapTime: TimeInterval = 0
   private var currentPredictions: [PredictionCandidate] = []
   private var isShowingPredictions: Bool = false
+  private var lastAppliedInlineMarkedText: String = ""
 
   private var subscriptions = Set<AnyCancellable>()
   private let settingsObserverBox = SmartInputNotificationTokenBox()
@@ -828,6 +829,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     let isComposing = !rime.userInputKey.isEmpty
 
     if !isComposing {
+      lastAppliedInlineMarkedText = ""
       // Preserve post-commit predictions if currently displayed
       if !isShowingPredictions {
         skinView.updateCandidates([], t9PinyinSyllables: [], preeditText: "", isComposing: false)
@@ -843,6 +845,20 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       rawPreedit = rime.userInputKey
     }
     let displayPreedit = resolveInlinePreeditText(rawPreedit: rawPreedit, candidates: suggestions)
+    // Keep host input field's inline markedText synced whenever RIME suggestions arrive/update
+    // (fixes race where pressing `1` showed raw RIME punctuator preedit `〔` before `，` arrived).
+    if controller.keyboardContext.enableEmbeddedInputMode,
+       settings.inlinePreeditShowFirstCandidate,
+       !suggestions.isEmpty,
+       !displayPreedit.isEmpty,
+       displayPreedit != lastAppliedInlineMarkedText
+    {
+      lastAppliedInlineMarkedText = displayPreedit
+      controller.textDocumentProxy.setMarkedText(
+        displayPreedit,
+        selectedRange: NSMakeRange(displayPreedit.utf16.count, 0)
+      )
+    }
     let syllables = controller.keyboardContext.keyboardType.isChineseNineGrid ? rime.getPinyinCandidates() : []
 
     let items = suggestions.map { sug in
