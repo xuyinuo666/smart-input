@@ -138,7 +138,9 @@ jobs:
             04_ios26_t9_height_plus24pt.png \
             05_ios26_t9_prediction_woxiang.png \
             06_legacy_t9_height_plus24pt_and_z.png \
-            07_ios26_t9_inline_ni_h_native_match.png; do
+            07_ios26_t9_inline_ni_h_native_match.png \
+            08_ios26_t9_alphabetic_with_return_and_pinyin.png \
+            09_ios26_t9_quick_menu_clean_overlay.png; do
             test -s "build/test-screenshots/$png"
           done
 

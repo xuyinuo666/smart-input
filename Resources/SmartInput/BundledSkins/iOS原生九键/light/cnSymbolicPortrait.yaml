@@ -234,6 +234,7 @@ candidateContextMenu:
     action: { sendKeys: 'Shift+Delete' }
 
 keyboardStyle:
+  insets: { top: 0, left: 5, bottom: 4, right: 5 }
   backgroundStyle: areaBg
 
 keyboardLayout:

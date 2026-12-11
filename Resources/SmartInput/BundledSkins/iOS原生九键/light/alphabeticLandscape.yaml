@@ -114,6 +114,7 @@ toolbarLayout:
       subviews:
         - Cell: toolbarMenuBtn
         - Cell: toolbarSpacer
+        - Cell: toolbarPinyinPillBtn
         - Cell: toolbarDismissBtn
 
 toolbarMenuBtn:
@@ -234,6 +235,7 @@ candidateContextMenu:
     action: { sendKeys: 'Shift+Delete' }
 
 keyboardStyle:
+  insets: { top: 0, left: 5, bottom: 4, right: 5 }
   backgroundStyle: areaBg
 
 keyboardLayout:
@@ -273,6 +275,7 @@ keyboardLayout:
         - Cell: alphaBackspaceButton
   - HStack:
       subviews:
+        - Cell: returnToChineseBtn
         - Cell: key123
         - Cell: alphaSpaceButton
         - Cell: alphaEnterButton
@@ -1349,7 +1352,7 @@ alphaBackspaceIcon:
   highlightColor: *textPrimary
 
 key123:
-  size: { width: '25/100' }
+  size: { width: '14/100' }
   backgroundStyle: funcKeyBg
   animation:
     - keyStrikeAnim
@@ -1366,7 +1369,7 @@ key123Label:
   highlightColor: *textPrimary
 
 alphaSpaceButton:
-  size: { width: '50/100' }
+  size: { width: '47/100' }
   backgroundStyle: charKeyBg
   animation:
     - keyStrikeAnim
@@ -1420,3 +1423,45 @@ enterDisabledLabel:
   fontWeight: regular
   normalColor: *textDisabled
   highlightColor: *textDisabled
+
+toolbarPinyinPillBg:
+  buttonStyleType: geometry
+  insets: { top: 6, left: 4, bottom: 6, right: 4 }
+  cornerRadius: 15
+  normalColor: *funcKeyBg
+  highlightColor: *funcKeyHighlight
+  normalLowerEdgeColor: *funcKeyLowerEdge
+  highlightLowerEdgeColor: *funcKeyLowerEdge
+  lowerEdgeHeight: 1
+
+toolbarPinyinPillBtn:
+  size: { width: 64 }
+  backgroundStyle: toolbarPinyinPillBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: toolbarPinyinPillFg
+  action: returnPrimaryKeyboard
+
+toolbarPinyinPillFg:
+  buttonStyleType: text
+  text: '拼音'
+  fontSize: 15
+  fontWeight: medium
+  normalColor: *textPrimary
+  highlightColor: *textPrimary
+
+returnToChineseBtn:
+  size: { width: '14/100' }
+  backgroundStyle: funcKeyBg
+  animation:
+    - keyStrikeAnim
+  foregroundStyle: returnToChineseLabel
+  action: returnPrimaryKeyboard
+
+returnToChineseLabel:
+  buttonStyleType: text
+  text: '返回'
+  fontSize: 16
+  fontWeight: regular
+  normalColor: *textPrimary
+  highlightColor: *textPrimary

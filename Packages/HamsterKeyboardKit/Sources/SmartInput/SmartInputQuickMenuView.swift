@@ -93,9 +93,9 @@ final class SmartInputQuickMenuView: UIView {
     scrollView.addSubview(contentStack)
 
     NSLayoutConstraint.activate([
-      headerBar.topAnchor.constraint(equalTo: topAnchor),
-      headerBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-      headerBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+      headerBar.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+      headerBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+      headerBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
       headerBar.heightAnchor.constraint(equalToConstant: 40),
 
       backButton.leadingAnchor.constraint(equalTo: headerBar.leadingAnchor, constant: 10),
@@ -105,15 +105,15 @@ final class SmartInputQuickMenuView: UIView {
       titleLabel.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
 
       scrollView.topAnchor.constraint(equalTo: headerBar.bottomAnchor),
-      scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
-      scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
-      scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
+      scrollView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+      scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+      scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
 
-      contentStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 10),
+      contentStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 8),
       contentStack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -10),
-      contentStack.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor, constant: 12),
-      contentStack.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -12),
-      contentStack.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -24),
+      contentStack.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor, constant: 10),
+      contentStack.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -10),
+      contentStack.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -20),
     ])
   }
 

@@ -977,12 +977,11 @@ public extension RimeContext {
         }
       }
     } else {
-      // 使用 trie 结构判断 pre 的字符
-      for count in 1 ... prePinypin.count {
+      // 遍历所有合法拼音长度前缀（最长 6 字母，如 zhuang/chuang/shuang），
+      // 避免遇到中间非完整音节前缀（如 2466 "chon"）时提前中断导致漏掉 24664 "chong"。
+      let maxSyllableLength = min(6, prePinypin.count)
+      for count in 1 ... maxSyllableLength {
         let sub = String(prePinypin.prefix(count))
-        if !t9PinyinTrie.contains(sub) {
-          break
-        }
         if let subList = t9ToPinyinMapping[sub] {
           pinyinList.append(contentsOf: subList)
         }

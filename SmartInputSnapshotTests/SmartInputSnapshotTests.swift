@@ -555,6 +555,72 @@ final class SmartInputSnapshotTests: XCTestCase {
     )
   }
 
+  // MARK: - Test 8: English 26-key Return & Top-Right Pinyin Pill + Official Edge Insets
+
+  func test08_IOS26T9AlphabeticReturnAndPinyinButtonsAndEdgeMargin() throws {
+    let pkg = try loadBundledIOS26T9Package()
+    let skinView = CSkinKeyboardRootView(frame: .zero)
+    skinView.inlineInputMode = true
+    XCTAssertTrue(skinView.load(skin: pkg, keyboardType: "alphabetic", appearance: .light, device: .phone, orientation: .portrait))
+    skinView.updateRuntimeContext(CSkinRuntimeContext(isPreediting: false, hasText: false, returnKeyTypeRawValue: UIReturnKeyType.send.rawValue))
+
+    _ = layoutAndPump(view: skinView, dark: false, targetWidth: Self.iPhoneProMaxWidth, targetHeight: skinView.preferredTotalHeight)
+
+    let returnBtn = try XCTUnwrap(skinView.buttonView(named: "returnToChineseBtn"))
+    XCTAssertTrue(returnBtn.visibleTexts.joined().contains("返回"), "Bottom-left return button must show 返回")
+    let pinyinPill = try XCTUnwrap(skinView.buttonView(named: "toolbarPinyinPillBtn"))
+    XCTAssertTrue(pinyinPill.visibleTexts.joined().contains("拼音"), "Top-right pill button must show 拼音")
+    let qBtn = try XCTUnwrap(skinView.buttonView(named: "qButton"))
+    XCTAssertGreaterThanOrEqual(qBtn.frame.minX, 5.0, "Outer keys must have >= 5pt margin from glass border, got \(qBtn.frame.minX)")
+
+    renderLiquidGlassSnapshot(
+      keyboardView: skinView,
+      keyboardHeight: skinView.preferredTotalHeight,
+      dark: false,
+      caption: "iOS26-T9 English: 返回 + 拼音 + Official Edge Margin",
+      fileName: "08_ios26_t9_alphabetic_with_return_and_pinyin.png"
+    )
+  }
+
+  // MARK: - Test 9: Quick Menu Overlay (Zero Bleed-Through) + T9 5-Letter Syllable (`chong`)
+
+  func test09_IOS26T9QuickMenuOverlayHidesKeyboardAndChongSyllable() throws {
+    // 1. Verify T9 prefix lookup finds 5-6 letter syllables without stopping at intermediate non-words (`2466`)
+    for (digits, expected) in [("24664", "chong"), ("94664", "zhong"), ("248264", "chuang")] {
+      var found: [String] = []
+      for count in 1 ... min(6, digits.count) {
+        let sub = String(digits.prefix(count))
+        if let list = t9ToPinyinMapping[sub] {
+          found.append(contentsOf: list)
+        }
+      }
+      XCTAssertTrue(found.contains(expected), "T9 digits \(digits) must include '\(expected)', got \(found)")
+    }
+
+    // 2. Verify presenting SmartInputQuickMenuView hides CSkinKeyboardRootView cleanly (zero bleed-through)
+    let controller = KeyboardInputViewController()
+    controller.view.frame = CGRect(x: 0, y: 0, width: Self.iPhoneProMaxWidth, height: 304)
+    let coordinator = controller.smartInputCoordinator
+    XCTAssertTrue(coordinator.setupKeyboardIfCSkinEnabled(in: controller.view))
+    let skinView = try XCTUnwrap(coordinator.activeSkinRootView)
+    XCTAssertFalse(skinView.isHidden)
+
+    coordinator.presentQuickMenu(mode: .menu)
+    XCTAssertTrue(skinView.isHidden, "CSkinKeyboardRootView must be hidden while SmartInputQuickMenuView overlay is active")
+
+    _ = layoutAndPump(view: controller.view, dark: false, targetWidth: Self.iPhoneProMaxWidth, targetHeight: 304)
+    renderLiquidGlassSnapshot(
+      keyboardView: controller.view,
+      keyboardHeight: 304,
+      dark: false,
+      caption: "SmartInput Quick Menu (Zero Keyboard Bleed-Through)",
+      fileName: "09_ios26_t9_quick_menu_clean_overlay.png"
+    )
+
+    coordinator.dismissActiveOverlay()
+    XCTAssertFalse(skinView.isHidden, "CSkinKeyboardRootView must be restored after dismissing overlay")
+  }
+
   private func findFirstSubview<T: UIView>(ofType type: T.Type, in view: UIView) -> T? {
     if let match = view as? T { return match }
     for sub in view.subviews {

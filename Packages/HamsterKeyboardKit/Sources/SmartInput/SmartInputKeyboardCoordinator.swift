@@ -741,6 +741,11 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   private func presentOverlayPanel(_ panel: UIView) {
     dismissActiveOverlay()
     guard let hostView = controller?.view else { return }
+    // Hide underlying keyboard views (CSkin or legacy KeyboardRootView) so keys never bleed through translucent overlays.
+    skinRootView?.isHidden = true
+    for sub in hostView.subviews where sub !== pasteBannerView && sub !== panel {
+      sub.isHidden = true
+    }
     panel.translatesAutoresizingMaskIntoConstraints = false
     hostView.addSubview(panel)
     NSLayoutConstraint.activate([
@@ -756,8 +761,16 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   }
 
   public func dismissActiveOverlay() {
+    let wasPresenting = activeOverlayView != nil
     activeOverlayView?.removeFromSuperview()
     activeOverlayView = nil
+    guard wasPresenting else { return }
+    skinRootView?.isHidden = false
+    if let hostView = controller?.view {
+      for sub in hostView.subviews where sub !== pasteBannerView {
+        sub.isHidden = false
+      }
+    }
   }
 
   // MARK: - Combine Observation for CSkin Live Candidates & Preedit
