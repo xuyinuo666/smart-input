@@ -372,11 +372,7 @@ public final class ClipboardSyncClient: @unchecked Sendable {
     let data = try await performRequest(request, trustSelfSignedTLS: config.trustSelfSignedTLS)
     let decoded = try? JSONDecoder().decode(PushResponse.self, from: data)
 
-    lock.lock()
-    var state = loadStateLocked()
-    state.lastPushedContentHash = hash
-    saveStateLocked(state)
-    lock.unlock()
+    recordPushSuccess(contentHash: hash)
 
     return decoded?.id
   }
@@ -389,18 +385,7 @@ public final class ClipboardSyncClient: @unchecked Sendable {
     try validateFullConfig(config)
     let baseURL = try validatedBaseURL(from: config.serverURL)
 
-    let currentState: PersistedState = {
-      lock.lock()
-      defer { lock.unlock() }
-      let loaded = loadStateLocked()
-      if loaded.deviceId.isEmpty {
-        var updated = loaded
-        updated.deviceId = UUID().uuidString.lowercased()
-        saveStateLocked(updated)
-        return updated
-      }
-      return loaded
-    }()
+    let currentState = loadOrInitState()
 
     let latestURL = baseURL.appendingPathComponent("api/v1/clipboard/latest")
     guard var components = URLComponents(url: latestURL, resolvingAgainstBaseURL: false) else {
@@ -448,12 +433,7 @@ public final class ClipboardSyncClient: @unchecked Sendable {
     let seconds = rawTimestamp > 10_000_000_000 ? TimeInterval(rawTimestamp) / 1000.0 : TimeInterval(rawTimestamp)
     let createdAt = Date(timeIntervalSince1970: seconds)
 
-    lock.lock()
-    var nextState = loadStateLocked()
-    nextState.lastPulledId = max(nextState.lastPulledId, item.id)
-    nextState.lastPulledContentHash = computedHash
-    saveStateLocked(nextState)
-    lock.unlock()
+    recordPullSuccess(id: item.id, contentHash: computedHash)
 
     let remoteDeviceName = item.deviceName?.trimmingCharacters(in: .whitespacesAndNewlines)
     return DecryptedRemoteClipboardItem(
@@ -488,6 +468,34 @@ public final class ClipboardSyncClient: @unchecked Sendable {
   }
 
   // MARK: - Private Helpers
+
+  private func loadOrInitState() -> PersistedState {
+    lock.lock()
+    defer { lock.unlock() }
+    var state = loadStateLocked()
+    if state.deviceId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      state.deviceId = UUID().uuidString.lowercased()
+      saveStateLocked(state)
+    }
+    return state
+  }
+
+  private func recordPushSuccess(contentHash: String) {
+    lock.lock()
+    var state = loadStateLocked()
+    state.lastPushedContentHash = contentHash
+    saveStateLocked(state)
+    lock.unlock()
+  }
+
+  private func recordPullSuccess(id: Int64, contentHash: String) {
+    lock.lock()
+    var state = loadStateLocked()
+    state.lastPulledId = max(state.lastPulledId, id)
+    state.lastPulledContentHash = contentHash
+    saveStateLocked(state)
+    lock.unlock()
+  }
 
   private func shouldSkipAutoPush(contentHash: String) -> Bool {
     lock.lock()

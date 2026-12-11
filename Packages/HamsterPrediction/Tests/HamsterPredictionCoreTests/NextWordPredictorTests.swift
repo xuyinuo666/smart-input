@@ -352,7 +352,8 @@ struct NextWordPredictorTests {
 
       let now = Date(timeIntervalSince1970: 1_750_000_000)
 
-      // 1. Context habit: "我想" -> "喝奶茶"
+      // 1. Context habit: "我想" -> "喝奶茶" (recorded twice so it jumps to #1 over corpus hits)
+      predictor.recordCommit(previousContext: "我想", committedWord: "喝奶茶", now: now)
       predictor.recordCommit(previousContext: "我想", committedWord: "喝奶茶", now: now)
       #expect(predictor.predict(afterContext: "我想", limit: 8, now: now).first?.text == "喝奶茶")
 

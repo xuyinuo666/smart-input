@@ -1329,7 +1329,8 @@ public final class SmartInputClipboardSyncViewController: UITableViewController,
   private func runPingTest() {
     let config = currentConfig()
     setBusy(true)
-    Task { @MainActor in
+    Task { @MainActor [weak self] in
+      guard let self else { return }
       defer { self.setBusy(false) }
       do {
         let result = try await ClipboardSyncClient.shared.ping(config: config)
@@ -1353,7 +1354,8 @@ public final class SmartInputClipboardSyncViewController: UITableViewController,
     let config = currentConfig()
     let extractOTP = settings.enableOTPExtraction
     setBusy(true)
-    Task { @MainActor in
+    Task { @MainActor [weak self] in
+      guard let self else { return }
       defer { self.setBusy(false) }
       do {
         let itemID = try await ClipboardSyncClient.shared.push(
@@ -1375,7 +1377,8 @@ public final class SmartInputClipboardSyncViewController: UITableViewController,
     let config = currentConfig()
     let extractOTP = settings.enableOTPExtraction
     setBusy(true)
-    Task { @MainActor in
+    Task { @MainActor [weak self] in
+      guard let self else { return }
       defer { self.setBusy(false) }
       do {
         guard let item = try await ClipboardSyncClient.shared.pullLatest(config: config, ignoreCursor: true) else {

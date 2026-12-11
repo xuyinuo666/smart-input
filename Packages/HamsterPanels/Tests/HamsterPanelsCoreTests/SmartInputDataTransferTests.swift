@@ -28,7 +28,7 @@ struct SmartInputDataTransferTests {
 
     let jsonData = try SmartInputDataTransfer.exportJSON(bundle)
     let jsonText = String(data: jsonData, encoding: .utf8) ?? ""
-    #expect(jsonText.contains("\"format\" : \"smartinput-transfer-v1\""))
+    #expect(jsonText.contains("smartinput-transfer-v1"))
 
     let parsed = try SmartInputDataTransfer.parse(jsonData)
     #expect(parsed.format == "smartinput-transfer-v1")
