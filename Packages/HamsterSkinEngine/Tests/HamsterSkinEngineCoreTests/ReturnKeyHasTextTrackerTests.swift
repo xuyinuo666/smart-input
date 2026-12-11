@@ -182,13 +182,16 @@ struct ReturnKeyHasTextTrackerTests {
     #expect(state.backgroundStyle == "funcKeyBg")
   }
 
-  @Test("Native iOS 26 T9 fixed top strip (32pt + always-visible divider) and candidateRowStyle (52pt) geometry")
+  @Test("Compact iOS 26 T9 fixed top strip (22pt, no idle hairline) and candidateRowStyle (52pt) geometry")
   func topStripHeightAdjustment() throws {
     let layout = try loadBundledPinyinLayout()
     let idleTopStrip = try #require(layout.buttons["toolbarTopStrip"])
-    #expect(idleTopStrip.backgroundStyle == "topDividerStripBg")
+    #expect(idleTopStrip.backgroundStyle == "transparentBg")
 
-    for offset in [-14.0, -8.0, 0.0] {
+    let expandBtn = try #require(layout.buttons["expandFilterBtn"])
+    #expect(expandBtn.size?.width?.resolve(parentSpan: 440) == 54)
+
+    for offset in [-22.0, -14.0, -8.0, 0.0] {
       let cfg = KeyboardHeightConfig(topStripOffset: offset)
       let frames = CSkinLayoutCalculator.calculateRegionFrames(
         layout: layout,
@@ -198,11 +201,11 @@ struct ReturnKeyHasTextTrackerTests {
         orientation: .portrait,
         heightConfig: cfg
       )
-      let expectedTop = max(0, 32.0 + offset)
+      let expectedTop = max(0, 22.0 + offset)
       #expect(abs(frames.toolbarFrame.height - (expectedTop + 52.0)) < 0.01)
 
       let strip = try #require(
-        CSkinLayoutCalculator.topStripAdjustment(layout: layout, baseToolbarHeight: 84, heightConfig: cfg)
+        CSkinLayoutCalculator.topStripAdjustment(layout: layout, baseToolbarHeight: 74, heightConfig: cfg)
       )
       #expect(abs(strip.effectiveTopStripHeight - expectedTop) < 0.01)
       #expect(abs(strip.candidateRowHeight - 52.0) < 0.01)

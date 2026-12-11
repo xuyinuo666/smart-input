@@ -74,10 +74,17 @@ public final class CSkinToolbarTapButton: UIView {
       verticalDividerView.backgroundColor = verticalDividerColor
     }
   }
+  /// When `true`, invokes `onTap` immediately on `touchesBegan` (with a short anti-bounce cooldown),
+  /// making screen-edge buttons (`⌄`) 100% immune to `touchesCancelled` from iOS 26/27 right-edge gates
+  /// and host-app scroll-to-dismiss pan gestures.
+  public var firesOnTouchDown: Bool = false
+  /// Minimum interval (seconds) between consecutive touch-down fires when `firesOnTouchDown == true`.
+  public var touchDownCooldown: CFTimeInterval = 0.16
 
   private let iconImageView = UIImageView(frame: .zero)
   private let verticalDividerView = UIView(frame: .zero)
   private var isTrackingTouch = false
+  private var lastTouchDownFireTime: CFTimeInterval = 0
 
   public override init(frame: CGRect) {
     super.init(frame: frame)
@@ -155,6 +162,13 @@ public final class CSkinToolbarTapButton: UIView {
     isTrackingTouch = true
     iconImageView.alpha = 0.35
     onPressFeedback?()
+    if firesOnTouchDown {
+      let now = CACurrentMediaTime()
+      if now - lastTouchDownFireTime >= touchDownCooldown {
+        lastTouchDownFireTime = now
+        onTap?()
+      }
+    }
   }
 
   public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -169,6 +183,9 @@ public final class CSkinToolbarTapButton: UIView {
       iconImageView.alpha = 1.0
     }
     guard isTrackingTouch else { return }
+    if firesOnTouchDown {
+      return
+    }
     if let pt = touches.first?.location(in: self), !bounds.insetBy(dx: -44, dy: -44).contains(pt) {
       return
     }
@@ -178,6 +195,11 @@ public final class CSkinToolbarTapButton: UIView {
   public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
     isTrackingTouch = false
     iconImageView.alpha = 1.0
+  }
+
+  /// Resets anti-bounce cooldown (useful in fast consecutive UIKit unit tests).
+  public func resetTouchDownCooldownForTesting() {
+    lastTouchDownFireTime = 0
   }
 
   /// Direct programmatic tap helper for automated UIKit verification tests.
@@ -223,7 +245,7 @@ public final class CSkinKeyboardRootView: UIView {
   /// uniform across host apps while preserving at least 18pt for T9 pinyin syllables.
   public var systemTopInsetCompensation: CGFloat = 0 {
     didSet {
-      let clamped = min(max(0, systemTopInsetCompensation), 14)
+      let clamped = min(max(0, systemTopInsetCompensation), 22)
       if clamped != systemTopInsetCompensation {
         systemTopInsetCompensation = clamped
       }
@@ -321,6 +343,10 @@ public final class CSkinKeyboardRootView: UIView {
     customRightToolbarButton
   }
 
+  public var candidateExpandButtonView: CSkinToolbarTapButton {
+    expandChevronTapButton
+  }
+
   // MARK: - Region Containers & Overlays
 
   private let assetCache = CSkinAssetCache()
@@ -376,6 +402,23 @@ public final class CSkinKeyboardRootView: UIView {
     }
     btn.onTap = { [weak self] in
       self?.handleTapCustomRightToolbar()
+    }
+    return btn
+  }()
+  /// Dedicated touch-down chevron button mounted over `expandFilterBtn` inside `horizontalCandidatesContainer`.
+  /// Fires on `touchesBegan` so iOS 26/27 right-edge system gates and WeChat/Telegram scroll-to-dismiss
+  /// pan gestures (`touchesCancelled`) can never drop taps on the candidate-bar `⌄` button.
+  private lazy var expandChevronTapButton: CSkinToolbarTapButton = {
+    let btn = CSkinToolbarTapButton(frame: .zero)
+    btn.horizontalAlignment = .right
+    btn.showsVerticalDivider = false
+    btn.firesOnTouchDown = true
+    btn.onPressFeedback = { [weak self] in
+      guard let self = self else { return }
+      self.delegate?.skinKeyboard(self, didPressKeyWithAction: .shortcut(.candidateFilterPanelToggle))
+    }
+    btn.onTap = { [weak self] in
+      self?.handleCandidateChevronTap(sourceKey: "expandFilterBtn")
     }
     return btn
   }()
@@ -686,6 +729,82 @@ public final class CSkinKeyboardRootView: UIView {
     }
   }
 
+  private func syncCandidateExpandButton(for layout: CSkinKeyboardLayout) {
+    if let yamlBtn = buttonView(named: "expandFilterBtn"),
+       yamlBtn.superview === horizontalCandidatesContainer
+    {
+      yamlBtn.isHidden = true
+      if expandChevronTapButton.superview !== horizontalCandidatesContainer {
+        horizontalCandidatesContainer.addSubview(expandChevronTapButton)
+      }
+      expandChevronTapButton.isHidden = false
+      let isDark = (appearance == .dark)
+      let tint: UIColor = isDark ? .white : .black
+      let symbolCfg = UIImage.SymbolConfiguration(pointSize: 16, weight: .regular)
+      let image = UIImage(systemName: "chevron.down", withConfiguration: symbolCfg)
+      expandChevronTapButton.configure(image: image, tintColor: tint, accessibilityLabel: "展开候选或收起键盘")
+      horizontalCandidatesContainer.bringSubviewToFront(expandChevronTapButton)
+    } else {
+      expandChevronTapButton.isHidden = true
+      expandChevronTapButton.removeFromSuperview()
+    }
+  }
+
+  private func layoutCandidateExpandButton() {
+    guard !expandChevronTapButton.isHidden,
+          expandChevronTapButton.superview === horizontalCandidatesContainer
+    else { return }
+    let hcBounds = horizontalCandidatesContainer.bounds
+    guard hcBounds.width > 0, hcBounds.height > 0 else { return }
+
+    let topStripOffset: CGFloat = {
+      if let layout = activeLayout {
+        let screenH = Double(window?.screen.bounds.height ?? UIScreen.main.bounds.height)
+        let baseToolbarH = layout.toolbarStyle != nil ? max(0, layout.toolbarHeight.resolve(screenHeight: screenH)) : 0
+        if let strip = CSkinLayoutCalculator.topStripAdjustment(
+          layout: layout,
+          baseToolbarHeight: baseToolbarH,
+          heightConfig: effectiveHeightConfig
+        ) {
+          return CGFloat(strip.effectiveTopStripHeight)
+        }
+      }
+      return max(0, hcBounds.height - 52)
+    }()
+
+    let yamlW = buttonView(named: "expandFilterBtn")?.frame.width ?? 54
+    let chevronW = max(54, yamlW)
+    expandChevronTapButton.frame = CGRect(
+      x: hcBounds.width - chevronW,
+      y: 0,
+      width: chevronW,
+      height: hcBounds.height
+    )
+    expandChevronTapButton.horizontalAlignment = .right
+    expandChevronTapButton.showsVerticalDivider = false
+    expandChevronTapButton.topContentInset = topStripOffset
+    expandChevronTapButton.iconCenterOffsetFromEdge = chevronW / 2.0
+    horizontalCandidatesContainer.bringSubviewToFront(expandChevronTapButton)
+  }
+
+  private func handleCandidateChevronTap(sourceKey: String) {
+    // When NOT composing RIME pinyin (only post-commit prediction chips are shown),
+    // the right chevron (`⌄`) dismisses the keyboard (or runs custom right handler if configured)
+    // so tapping `⌄` on the right cleanly dismisses the keyboard even right after committing text.
+    if !runtimeContext.isPreediting,
+       !currentCandidates.isEmpty,
+       currentCandidates.allSatisfy(\.isPrediction)
+    {
+      if let rightHandler = onTapCustomRightToolbar {
+        rightHandler()
+      } else {
+        delegate?.skinKeyboard(self, didTriggerAction: .dismissKeyboard, sourceKey: sourceKey)
+      }
+      return
+    }
+    toggleCandidateFilterPanel()
+  }
+
   public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
     guard !isHidden, isUserInteractionEnabled, alpha > 0.01 else { return nil }
 
@@ -705,22 +824,23 @@ public final class CSkinKeyboardRootView: UIView {
       }
     }
 
-    // When candidates/predictions bar is visible, widen the right chevron (`expandFilterBtn`) touch target
-    // upward & rightward to the screen edge (without stealing taps from the adjacent `×` close button).
+    // When candidates/predictions bar is visible, route touches around the right `| ⌄` chevron directly
+    // to our touch-down `expandChevronTapButton` before `UICollectionView` can intercept them.
     if filterPanelView.isHidden, !horizontalCandidatesContainer.isHidden,
-       let chevronBtn = buttonView(named: "expandFilterBtn"),
-       !chevronBtn.isHidden,
-       chevronBtn.superview === horizontalCandidatesContainer
+       !expandChevronTapButton.isHidden,
+       expandChevronTapButton.superview === horizontalCandidatesContainer
     {
-      let pt = convert(point, to: chevronBtn)
+      let isPredictionOnly = !currentCandidates.isEmpty && currentCandidates.allSatisfy(\.isPrediction)
+      let leftPad: CGFloat = isPredictionOnly ? 2 : 8
+      let pt = convert(point, to: expandChevronTapButton)
       let expanded = CGRect(
-        x: chevronBtn.bounds.minX - 4,
-        y: chevronBtn.bounds.minY - 24,
-        width: chevronBtn.bounds.width + 20,
-        height: chevronBtn.bounds.height + 36
+        x: -leftPad,
+        y: -12,
+        width: expandChevronTapButton.bounds.width + leftPad + 20,
+        height: expandChevronTapButton.bounds.height + 24
       )
       if expanded.contains(pt) {
-        return chevronBtn
+        return expandChevronTapButton
       }
     }
 
@@ -851,6 +971,7 @@ public final class CSkinKeyboardRootView: UIView {
       scale: scale
     )
     layoutCustomToolbarButtons()
+    layoutCandidateExpandButton()
   }
 
   private func notifyPreferredHeightIfChanged() {
@@ -923,6 +1044,7 @@ public final class CSkinKeyboardRootView: UIView {
     // Horizontal candidates overlay
     installRegionBackground(regionStyle: layout.horizontalCandidatesStyle, in: horizontalCandidatesContainer, layout: layout)
     buildCellViews(for: layout.horizontalCandidatesLayout, in: horizontalCandidatesContainer, layout: layout)
+    syncCandidateExpandButton(for: layout)
 
     // Main keyboard area
     installRegionBackground(regionStyle: layout.keyboardStyle, in: keyboardContainer, layout: layout)
@@ -1261,21 +1383,7 @@ public final class CSkinKeyboardRootView: UIView {
     case .shortcut(let cmd):
       switch cmd {
       case .candidateFilterPanelToggle, .candidatesBarStateToggle:
-        // When NOT composing RIME pinyin (only post-commit prediction chips are shown),
-        // the right chevron (`⌄`) dismisses the keyboard (or runs custom right handler if configured)
-        // so tapping `⌄` on the right cleanly dismisses the keyboard even right after committing text.
-        if !runtimeContext.isPreediting,
-           !currentCandidates.isEmpty,
-           currentCandidates.allSatisfy(\.isPrediction)
-        {
-          if let rightHandler = onTapCustomRightToolbar {
-            rightHandler()
-          } else {
-            delegate?.skinKeyboard(self, didTriggerAction: .dismissKeyboard, sourceKey: sourceKey)
-          }
-          return
-        }
-        toggleCandidateFilterPanel()
+        handleCandidateChevronTap(sourceKey: sourceKey)
         return
       case .subCollectionPageUp:
         subClassifiedGridViews.forEach { $0.scrollPage(up: true) }

@@ -324,22 +324,35 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   }
 
   /// Detects any system-injected top Liquid Glass chrome inset exposed to the keyboard extension
-  /// (`safeAreaInsets.top`, superview host top offset, or keyboard-sized hosted window top offset)
-  /// and compensates `topStrip` so total visible keyboard height stays identical across all host apps.
+  /// (`safeAreaInsets.top` or any keyboard-sized ancestor container top offset) and compensates
+  /// `topStrip` so total visible keyboard height stays as uniform as possible across all host apps.
   public func syncSystemTopInsetCompensation() {
     guard let hostView = controller?.view, let skinView = skinRootView else { return }
+    let screenH = hostView.window?.screen.bounds.height ?? UIScreen.main.bounds.height
+    let maxKeyboardHostH = max(560, screenH - 120)
+
     let safeTop = hostView.safeAreaInsets.top
     let inputSafeTop = controller?.inputView?.safeAreaInsets.top ?? 0
-    let superviewTopOffset: CGFloat = {
-      guard let sup = hostView.superview, sup.bounds.height > 0, sup.bounds.height <= 560 else { return 0 }
-      return max(0, hostView.frame.origin.y)
+    let windowSafeTop: CGFloat = {
+      guard let win = hostView.window, win.bounds.height > 0, win.bounds.height < maxKeyboardHostH else { return 0 }
+      return win.safeAreaInsets.top
     }()
-    let windowTopOffset: CGFloat = {
-      guard let win = hostView.window, win.bounds.height > 0, win.bounds.height <= 560 else { return 0 }
-      return max(0, hostView.convert(CGPoint.zero, to: win).y)
-    }()
-    let rawTop = max(safeTop, inputSafeTop, superviewTopOffset, windowTopOffset)
-    let compensation: CGFloat = (rawTop > 0.5 && rawTop <= 48) ? min(rawTop, 14) : 0
+
+    // Walk all non-fullscreen ancestors to detect host-injected top origin shifts (never full-screen status bar).
+    var ancestorTopOffset: CGFloat = 0
+    var cursor = hostView.superview
+    while let ancestor = cursor {
+      if ancestor.bounds.height > 0 && ancestor.bounds.height < maxKeyboardHostH {
+        let originY = hostView.convert(CGPoint.zero, to: ancestor).y
+        if originY > 0.5 && originY <= 48 {
+          ancestorTopOffset = max(ancestorTopOffset, originY)
+        }
+      }
+      cursor = ancestor.superview
+    }
+
+    let rawTop = max(safeTop, inputSafeTop, windowSafeTop, ancestorTopOffset)
+    let compensation: CGFloat = (rawTop > 0.5 && rawTop <= 48) ? min(rawTop, 22) : 0
     skinView.systemTopInsetCompensation = compensation
     updateCSkinHeightConstraint(preferredHeight: skinView.preferredTotalHeight, in: hostView)
   }

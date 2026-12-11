@@ -136,9 +136,11 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     }
   }
 
-  /// Verifies that when post-commit prediction chips are visible (NOT composing), tapping the right `⌄` chevron
-  /// hits `expandFilterBtn` reliably and dismisses the keyboard even with idle left/right buttons removed,
-  /// while during active RIME composing it opens the candidate filter panel.
+  /// Verifies that the dedicated touch-down `candidateExpandButtonView` (`| ⌄`):
+  /// 1. Wins `hitTest` across every coordinate around `| ⌄` (including far right edge & above in top strip)
+  /// 2. Fires 20/20 consecutive times EVEN WHEN `touchesCancelled` fires immediately after `touchesBegan`
+  ///    (simulating iOS 26/27 right-edge system gates & WeChat scroll-dismiss cancellation)
+  /// 3. Dismisses keyboard during predictions and opens candidate filter panel during composing (e.g. punctuation key `1`)
   func testRightChevronDismissesDuringPredictionsAndExpandsDuringComposing() throws {
     let root = try makeMountedKeyboard(keyboardType: "pinyin", topStripOffset: 0, width: 440)
     let delegate = CapturingSkinDelegate()
@@ -156,31 +158,58 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     root.setNeedsLayout()
     root.layoutIfNeeded()
 
-    let chevronBtn = try XCTUnwrap(root.buttonView(named: "expandFilterBtn"))
-    let chevronInRoot = chevronBtn.convert(chevronBtn.bounds, to: root)
-    // Even tapping near the right screen edge or slightly above in the top strip must hit `expandFilterBtn`
-    XCTAssertTrue(root.hitTest(CGPoint(x: chevronInRoot.midX, y: chevronInRoot.midY), with: nil) === chevronBtn)
-    XCTAssertTrue(root.hitTest(CGPoint(x: chevronInRoot.maxX - 1, y: chevronInRoot.midY), with: nil) === chevronBtn)
-    XCTAssertTrue(root.hitTest(CGPoint(x: chevronInRoot.midX, y: max(1, chevronInRoot.minY - 12)), with: nil) === chevronBtn)
+    let chevronBtn = root.candidateExpandButtonView
+    XCTAssertFalse(chevronBtn.isHidden)
+    XCTAssertTrue(chevronBtn.firesOnTouchDown)
+    XCTAssertGreaterThanOrEqual(chevronBtn.bounds.width, 54)
 
-    // Tap chevron during predictions -> MUST trigger dismissKeyboard via delegate, NOT open filter panel
-    chevronBtn.simulateTapForTesting()
+    let chevronInRoot = chevronBtn.convert(chevronBtn.bounds, to: root)
+    let iconInRoot = chevronBtn.convert(chevronBtn.iconFrame, to: root)
+    let predProbePoints: [CGPoint] = [
+      CGPoint(x: iconInRoot.midX, y: iconInRoot.midY),
+      CGPoint(x: chevronInRoot.maxX - 1, y: iconInRoot.midY),
+      CGPoint(x: chevronInRoot.maxX - 4, y: 4),
+      CGPoint(x: chevronInRoot.minX + 2, y: iconInRoot.midY),
+    ]
+    for pt in predProbePoints {
+      XCTAssertTrue(
+        root.hitTest(pt, with: nil) === chevronBtn,
+        "Expected candidateExpandButtonView at \(pt), got \(String(describing: root.hitTest(pt, with: nil)))"
+      )
+    }
+
+    // Simulate touch-down immediately cancelled by system edge gesture -> MUST STILL fire dismissKeyboard!
+    chevronBtn.resetTouchDownCooldownForTesting()
+    chevronBtn.touchesBegan([], with: nil)
+    chevronBtn.touchesCancelled([], with: nil)
     XCTAssertEqual(delegate.triggeredActions, [.dismissKeyboard])
     XCTAssertFalse(root.isCandidateFilterPanelVisible)
 
-    // 2. Switch to active RIME composing -> tapping chevron MUST open candidate filter panel instead
-    let rimeCandidates = [
-      CSkinCandidateItem(index: 0, text: "测试", isPrediction: false),
-      CSkinCandidateItem(index: 1, text: "侧室", isPrediction: false),
+    // 2. Active composing (e.g. punctuation key `1`: , 。 ? ! ... | ⌄)
+    let punctCandidates = [
+      CSkinCandidateItem(index: 0, text: "，", isPrediction: false),
+      CSkinCandidateItem(index: 1, text: "。", isPrediction: false),
+      CSkinCandidateItem(index: 2, text: "？", isPrediction: false),
+      CSkinCandidateItem(index: 3, text: "！", isPrediction: false),
     ]
     root.updateRuntimeContext(CSkinRuntimeContext(isPreediting: true, hasText: false))
-    root.updateCandidates(rimeCandidates, isComposing: true)
+    root.updateCandidates(punctCandidates, t9PinyinSyllables: [], isComposing: true)
     root.setNeedsLayout()
     root.layoutIfNeeded()
 
-    chevronBtn.simulateTapForTesting()
+    // Composing widens left hit zone across the `|` divider (`minX - 6`)
+    XCTAssertTrue(root.hitTest(CGPoint(x: chevronInRoot.minX - 6, y: iconInRoot.midY), with: nil) === chevronBtn)
+
+    // 20 consecutive open/close cycles EVEN WITH immediate `touchesCancelled` right after `touchesBegan`
+    for i in 1...20 {
+      chevronBtn.resetTouchDownCooldownForTesting()
+      chevronBtn.touchesBegan([], with: nil)
+      chevronBtn.touchesCancelled([], with: nil)
+      XCTAssertTrue(root.isCandidateFilterPanelVisible, "Candidate chevron dropped open tap #\(i) after touchesCancelled")
+      root.setCandidateFilterPanelVisible(false)
+      XCTAssertFalse(root.isCandidateFilterPanelVisible)
+    }
     XCTAssertEqual(delegate.triggeredActions, [.dismissKeyboard], "Composing chevron must not dismiss keyboard")
-    XCTAssertTrue(root.isCandidateFilterPanelVisible, "Composing chevron must open candidate filter panel")
   }
 
   /// End-to-end UIKit check of `enterButton` (`CSkinButtonView`) through the full WeChat Send lifecycle.
@@ -225,20 +254,20 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     XCTAssertTrue(enterBtn.resolvedState.disabled)
   }
 
-  /// Verifies native iOS 26 fixed keyboard height (84pt toolbar + 220pt keys = 304pt) across
-  /// idle / predictions / composing, always-visible horizontal divider, NO left/right buttons or icons
-  /// in idle state, retained `| ⌄` in candidate bar, and uniform height under system top-inset compensation.
+  /// Verifies compact fixed keyboard height (74pt toolbar = 22pt topStrip + 52pt candidate row, + 220pt keys = 294pt),
+  /// zero idle hairline divider, syllable-only T9 divider, NO idle left/right icons, retained `| ⌄` touch-down chevron,
+  /// and full system top-inset compensation up to 22pt across host apps (WeChat vs Telegram).
   func testNativeFixedHeightAlwaysVisibleDividerAndUniformCrossAppCompensation() throws {
     let root = try makeMountedKeyboard(keyboardType: "pinyin", topStripOffset: 0, width: 440)
     root.setCustomToolbarButtons(left: nil, right: nil, onTapLeft: nil, onTapRight: nil)
     root.setNeedsLayout()
     root.layoutIfNeeded()
 
-    XCTAssertEqual(root.preferredTotalHeight, 304, accuracy: 0.5)
+    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
 
-    // Idle top strip always keeps its crisp horizontal divider
+    // Idle top strip has NO horizontal hairline slicing empty air
     let idleTopStrip = try XCTUnwrap(root.buttonView(named: "toolbarTopStrip"))
-    XCTAssertEqual(idleTopStrip.resolvedState.backgroundStyle, "topDividerStripBg")
+    XCTAssertEqual(idleTopStrip.resolvedState.backgroundStyle, "transparentBg")
 
     // Idle left/right toolbar buttons & icons are completely absent (both custom & YAML)
     XCTAssertNil(root.buttonView(named: "toolbarMenuBtn"))
@@ -247,37 +276,38 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     XCTAssertTrue(root.rightToolbarButtonView.isHidden)
     XCTAssertNil(root.leftToolbarButtonView.superview)
     XCTAssertNil(root.rightToolbarButtonView.superview)
-    XCTAssertFalse(root.hitTest(CGPoint(x: 22, y: 58), with: nil) === root.leftToolbarButtonView)
-    XCTAssertFalse(root.hitTest(CGPoint(x: 418, y: 58), with: nil) === root.rightToolbarButtonView)
+    XCTAssertFalse(root.hitTest(CGPoint(x: 22, y: 48), with: nil) === root.leftToolbarButtonView)
+    XCTAssertFalse(root.hitTest(CGPoint(x: 418, y: 48), with: nil) === root.rightToolbarButtonView)
 
-    // Candidate bar keeps `| ⌄` when candidates / predictions appear
+    // Candidate bar keeps `|` divider + dedicated touch-down `candidateExpandButtonView`
     XCTAssertNotNil(root.buttonView(named: "candidateVertDivider"))
-    XCTAssertNotNil(root.buttonView(named: "expandFilterBtn"))
+    XCTAssertFalse(root.candidateExpandButtonView.isHidden)
 
-    // T9 strip divider remains always visible across idle, predictions, and active composing
+    // T9 strip hairline is HIDDEN when empty (idle, predictions, key-1 punctuation) and SHOWN only when syllables exist
     let t9Strip = try XCTUnwrap(root.activeT9PinyinStripView)
-    XCTAssertTrue(t9Strip.isDividerBackgroundVisible)
+    XCTAssertFalse(t9Strip.isDividerBackgroundVisible)
 
     root.updateRuntimeContext(CSkinRuntimeContext(isPreediting: false, hasText: true))
     root.updateCandidates([CSkinCandidateItem(index: 0, text: "好的", isPrediction: true)], t9PinyinSyllables: [], isComposing: false)
     root.setNeedsLayout()
     root.layoutIfNeeded()
-    XCTAssertEqual(root.preferredTotalHeight, 304, accuracy: 0.5)
-    XCTAssertTrue(t9Strip.isDividerBackgroundVisible)
+    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
+    XCTAssertFalse(t9Strip.isDividerBackgroundVisible)
 
     root.updateRuntimeContext(CSkinRuntimeContext(isPreediting: true, hasText: false))
     root.updateCandidates([CSkinCandidateItem(index: 0, text: "你好", isPrediction: false)], t9PinyinSyllables: ["ni", "mi"], isComposing: true)
     root.setNeedsLayout()
     root.layoutIfNeeded()
-    XCTAssertEqual(root.preferredTotalHeight, 304, accuracy: 0.5)
+    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
     XCTAssertTrue(t9Strip.isDividerBackgroundVisible)
 
-    // System top-inset compensation keeps total visible height (systemInset + preferredTotalHeight) == 304pt
-    let simulatedSystemTopInset: CGFloat = 12
-    root.systemTopInsetCompensation = simulatedSystemTopInset
-    root.setNeedsLayout()
-    root.layoutIfNeeded()
-    XCTAssertEqual(root.preferredTotalHeight + simulatedSystemTopInset, 304, accuracy: 0.5)
+    // System top-inset compensation up to 22pt keeps total visible height (systemInset + preferredTotalHeight) == 294pt
+    for simulatedInset in [CGFloat(12), CGFloat(18), CGFloat(22)] {
+      root.systemTopInsetCompensation = simulatedInset
+      root.setNeedsLayout()
+      root.layoutIfNeeded()
+      XCTAssertEqual(root.preferredTotalHeight + simulatedInset, 294, accuracy: 0.5)
+    }
   }
 }
 #endif

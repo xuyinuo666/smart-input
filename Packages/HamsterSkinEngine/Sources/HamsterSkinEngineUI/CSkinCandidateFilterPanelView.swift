@@ -119,7 +119,7 @@ public final class CSkinCandidateFilterPanelView: UIView, UICollectionViewDataSo
 
     collapseButton.layer.cornerCurve = .continuous
     collapseButton.layer.cornerRadius = 7
-    collapseButton.addTarget(self, action: #selector(handleCollapseTap), for: .touchUpInside)
+    collapseButton.addTarget(self, action: #selector(handleCollapseTap), for: .touchDown)
     topBarView.addSubview(collapseButton)
   }
 
@@ -173,11 +173,12 @@ public final class CSkinCandidateFilterPanelView: UIView, UICollectionViewDataSo
 
   public override func layoutSubviews() {
     super.layoutSubviews()
+    let topPad: CGFloat = 6
     let topH: CGFloat = 40
-    topBarView.frame = CGRect(x: 0, y: 0, width: bounds.width, height: topH)
+    topBarView.frame = CGRect(x: 0, y: topPad, width: bounds.width, height: topH)
     layoutTopBarButtons()
 
-    var contentTop = topH
+    var contentTop = topPad + topH
     if isStrokeBarVisible {
       let strokeH: CGFloat = 36
       strokeBarView.frame = CGRect(x: 0, y: contentTop, width: bounds.width, height: strokeH)
@@ -192,9 +193,9 @@ public final class CSkinCandidateFilterPanelView: UIView, UICollectionViewDataSo
 
   private func layoutTopBarButtons() {
     let padX: CGFloat = 8
-    let padY: CGFloat = 5
-    let h = max(24, topBarView.bounds.height - padY * 2)
-    let rightBtnW: CGFloat = 38
+    let padY: CGFloat = 4
+    let h = max(28, topBarView.bounds.height - padY * 2)
+    let rightBtnW: CGFloat = 46
 
     collapseButton.frame = CGRect(x: topBarView.bounds.width - padX - rightBtnW, y: padY, width: rightBtnW, height: h)
     backspaceButton.frame = CGRect(x: collapseButton.frame.minX - 6 - rightBtnW, y: padY, width: rightBtnW, height: h)

@@ -85,6 +85,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     view.superview?.gestureRecognizers?.forEach {
       $0.delaysTouchesBegan = false
     }
+    smartInputCoordinator.syncSystemTopInsetCompensation()
 //    viewWillHandleDictationResult()
   }
 
