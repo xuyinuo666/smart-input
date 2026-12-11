@@ -1026,12 +1026,12 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       onTapLeft: { [weak self] in
         guard let self = self else { return }
         self.controller?.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
-        self.handleToolbarAction(self.settings.toolbarLeftAction)
+        self.handleEnhancedToolbarAction(self.settings.toolbarLeftAction)
       },
       onTapRight: { [weak self] in
         guard let self = self else { return }
         self.controller?.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
-        self.handleToolbarAction(self.settings.toolbarRightAction)
+        self.handleEnhancedToolbarAction(self.settings.toolbarRightAction)
       }
     )
   }
