@@ -277,19 +277,7 @@ public class KeyboardContext: ObservableObject {
 
     guard let controller = controller else { return }
 
-    do {
-      // 虽然通过 test performance 测试，ZippyJSONDecoder 比 plist 快一些，但通过 Instruments 工具观测，Plist 性能会更好一些
-      // yaml 格式大约 122 ms
-      // self.hamsterConfiguration = try HamsterConfigurationRepositories.shared.loadFromYAML(FileManager.hamsterConfigFileOnAppGroupBuild)
-      // json 格式 40.96 ms/ 35 ms/ 41.76 ms
-//      let data = try Data(contentsOf: FileManager.appGroupUserDataDirectoryURL.appendingPathComponent("/build/hamster.json"))
-//      self.hamsterConfiguration = try ZippyJSONDecoder().decode(HamsterConfiguration.self, from: data)
-      // plist 格式大约 28.48 ms/ 27.59 ms
-      let data = try Data(contentsOf: FileManager.appGroupUserDataDirectoryURL.appendingPathComponent("/build/hamster.plist"))
-      self.hamsterConfiguration = try PropertyListDecoder().decode(HamsterConfiguration.self, from: data)
-    } catch {
-      Logger.statistics.error("load build/hamster.yaml error: \(error.localizedDescription)")
-    }
+    reloadHamsterConfiguration()
 
     // 初始键盘类型
     self.keyboardType = selectKeyboard
@@ -299,6 +287,22 @@ public class KeyboardContext: ObservableObject {
     }
 
     sync(with: controller)
+  }
+
+  /// Reloads the latest `HamsterConfiguration` from shared App Group `UserDefaults` or `build/hamster.plist`
+  /// so changes in the main app (such as candidate font size, toolbar height, or inline mode) take effect immediately.
+  public func reloadHamsterConfiguration() {
+    if let fromDefaults = try? HamsterConfigurationRepositories.shared.loadFromUserDefaults() {
+      self.hamsterConfiguration = fromDefaults
+      return
+    }
+    do {
+      let plistURL = FileManager.appGroupUserDataDirectoryURL.appendingPathComponent("/build/hamster.plist")
+      let data = try Data(contentsOf: plistURL)
+      self.hamsterConfiguration = try PropertyListDecoder().decode(HamsterConfiguration.self, from: data)
+    } catch {
+      Logger.statistics.error("load build/hamster.plist error: \(error.localizedDescription)")
+    }
   }
 
   var handleInputModeBuilder: ((_ from: UIView, _ with: UIEvent) -> Void)?
@@ -397,14 +401,19 @@ public class KeyboardContext: ObservableObject {
     return configured.isEmpty ? Self.defaultChineseNineGridSymbols : configured
   }
 
-  /// 工具栏高度
+  /// 工具栏高度（随候选字字号自动增高，避免大字号被裁切）
   var heightOfToolbar: CGFloat {
-    CGFloat(hamsterConfiguration?.toolbar?.heightOfToolbar ?? 55)
+    let configured = CGFloat(hamsterConfiguration?.toolbar?.heightOfToolbar ?? 55)
+    let codingH: CGFloat = enableEmbeddedInputMode ? 0 : heightOfCodingArea
+    let candidateFontSize = CGFloat(hamsterConfiguration?.toolbar?.candidateWordFontSize ?? 20)
+    return max(configured, codingH + candidateFontSize + 20)
   }
 
-  /// 工具栏编码区高度
+  /// 工具栏编码区高度（保证预编辑字母如 `z` 清晰不裁切）
   var heightOfCodingArea: CGFloat {
-    CGFloat(hamsterConfiguration?.toolbar?.heightOfCodingArea ?? 15)
+    let configured = CGFloat(hamsterConfiguration?.toolbar?.heightOfCodingArea ?? 22)
+    let codingFontSize = max(15, CGFloat(hamsterConfiguration?.toolbar?.codingAreaFontSize ?? 15))
+    return max(configured, codingFontSize + 7)
   }
 
   var numberKeyProcessByRimeOnNineGridOfNumericKeyboard: Bool {

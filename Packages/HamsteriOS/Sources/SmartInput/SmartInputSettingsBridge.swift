@@ -40,6 +40,7 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
   public static func ensureBundledSkinsInstalledShared(
     using manager: CSkinManager = CSkinManager(storageDirectoryURL: AppGroupResolver.shared.skinsDirectoryURL())
   ) {
+    applyOneTimeIOS26T9DefaultMigrationIfNeeded()
     guard let archiveURL = FileManager.smartInputBundledResourceURL(subpath: "Skins/iOS26-T9.cskin") else {
       return
     }
@@ -47,6 +48,30 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
       named: "iOS26-T9",
       bundledArchiveURL: archiveURL
     )
+  }
+
+  /// One-time migration upgrading installs from `v3.0.5`–`v3.0.7` where `enableCSkinEngine = false` was persisted.
+  public static func applyOneTimeIOS26T9DefaultMigrationIfNeeded(
+    settingsStore: SmartInputSettingsStore = .shared
+  ) {
+    let migrationKey = "smartinput.migration.ios26T9DefaultV2"
+    let sharedUD = AppGroupResolver.shared.sharedUserDefaults()
+    let localUD = UserDefaults.standard
+    guard !sharedUD.bool(forKey: migrationKey) && !localUD.bool(forKey: migrationKey) else {
+      return
+    }
+    sharedUD.set(true, forKey: migrationKey)
+    localUD.set(true, forKey: migrationKey)
+    _ = settingsStore.update { s in
+      s.enableCSkinEngine = true
+      if s.selectedSkinName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        s.selectedSkinName = "iOS26-T9"
+      }
+      s.enableLiquidGlassTransparentBackground = true
+      s.inlinePreeditShowFirstCandidate = true
+      s.hideFirstCandidateInBar = true
+      s.enableNextWordPrediction = true
+    }
   }
 
   /// Repairs an empty `symbolsOfChineseNineGridKeyboard` left over from earlier builds without overwriting custom non-empty lists.

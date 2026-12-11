@@ -19,15 +19,15 @@ toolbar:
   # 显示键盘 dissmiss 按钮
   displayKeyboardDismissButton: false
   # 工具栏总高度
-  heightOfToolbar: 50
+  heightOfToolbar: 58
   # 拼写区高度(剩余高度由候选文字占用)
-  heightOfCodingArea: 10
+  heightOfCodingArea: 22
   # 拼写区字体大小
-  codingAreaFontSize: 12
+  codingAreaFontSize: 15
   # 候选文字索引字体大小
   candidateLabelFontSize: 12
   # 候选文字字体大小
-  candidateWordFontSize: 18
+  candidateWordFontSize: 20
   # 候选文字备注信息字体大小。
   # 对应 rime 候选字的 comment 信息
   candidateCommentFontSize: 12

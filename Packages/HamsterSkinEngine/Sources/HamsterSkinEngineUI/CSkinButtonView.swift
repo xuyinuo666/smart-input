@@ -138,6 +138,11 @@ public final class CSkinButtonView: UIView {
     convert(untransformedVisualRect(), to: targetView)
   }
 
+  /// Currently rendered text strings across all foreground text layers (useful for accessibility & snapshot verification).
+  public var visibleTexts: [String] {
+    visualContainerView.subviews.compactMap { ($0 as? UILabel)?.text }.filter { !$0.isEmpty }
+  }
+
   /// Re-evaluates Schema v2 4-layer state overrides in-place without recreating the view.
   public func updateRuntimeContext(_ newContext: CSkinRuntimeContext) {
     let oldContext = runtimeContext

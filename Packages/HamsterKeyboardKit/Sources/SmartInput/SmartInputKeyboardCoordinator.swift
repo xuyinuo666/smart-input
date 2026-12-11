@@ -29,6 +29,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   }()
   private static let localCSkinOverrideKey = "smartinput.local.enableCSkinEngine"
   private static let diagnosticLastSkinStatusKey = "smartinput.diagnostic.lastSkinLoadStatus"
+  private static let ios26T9DefaultMigrationKey = "smartinput.migration.ios26T9DefaultV2"
   private var localEnableCSkinOverride: Bool? = {
     let ud = UserDefaults.standard
     guard ud.object(forKey: "smartinput.local.enableCSkinEngine") != nil else { return nil }
@@ -81,6 +82,16 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     effectiveEnableCSkinEngine && skinRootView != nil
   }
 
+  /// Read-only access to the active mounted `CSkinKeyboardRootView` (for verification and diagnostics).
+  public var activeSkinRootView: CSkinKeyboardRootView? {
+    skinRootView
+  }
+
+  /// Last recorded skin load status (`"ok:..."` or `"error:..."`).
+  public var lastSkinLoadDiagnostic: String? {
+    UserDefaults.standard.string(forKey: Self.diagnosticLastSkinStatusKey)
+  }
+
   public init(
     controller: KeyboardInputViewController,
     settingsStore: SmartInputSettingsStore = .shared
@@ -91,6 +102,8 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     self.settings = initialSettings
     self.lastPersistedEnableCSkin = initialSettings.enableCSkinEngine
     super.init()
+
+    applyOneTimeIOS26T9DefaultMigrationIfNeeded()
 
     clipboardMonitor.onNewPayload = { [weak self] payload in
       self?.presentPasteBanner(payload)
@@ -112,6 +125,44 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
   deinit {
     settingsObserverBox.invalidate()
+  }
+
+  // MARK: - One-Time Upgrade Migration
+
+  /// Upgrades existing installs from early builds (`v3.0.5`–`v3.0.7`) where `enableCSkinEngine = false`
+  /// was persisted in App Group `UserDefaults` before `iOS26-T9` became the out-of-the-box default.
+  /// Runs at most once so any subsequent explicit user toggle to OFF is preserved.
+  private func applyOneTimeIOS26T9DefaultMigrationIfNeeded() {
+    let localUD = UserDefaults.standard
+    let sharedUD = AppGroupResolver.shared.sharedUserDefaults()
+    guard !localUD.bool(forKey: Self.ios26T9DefaultMigrationKey) else { return }
+
+    localUD.set(true, forKey: Self.ios26T9DefaultMigrationKey)
+    sharedUD.set(true, forKey: Self.ios26T9DefaultMigrationKey)
+
+    _ = settingsStore.update { s in
+      s.enableCSkinEngine = true
+      if s.selectedSkinName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        s.selectedSkinName = "iOS26-T9"
+      }
+      s.enableLiquidGlassTransparentBackground = true
+      s.inlinePreeditShowFirstCandidate = true
+      s.hideFirstCandidateInBar = true
+      s.enableNextWordPrediction = true
+    }
+
+    let persisted = settingsStore.load()
+    settings = persisted
+    lastPersistedEnableCSkin = persisted.enableCSkinEngine
+    if persisted.enableCSkinEngine {
+      localEnableCSkinOverride = nil
+      localUD.removeObject(forKey: Self.localCSkinOverrideKey)
+    } else {
+      // App Group UserDefaults is read-only (e.g. Full Access OFF) and holds stale `false`:
+      // override locally so iOS26-T9 renders immediately out of the box.
+      localEnableCSkinOverride = true
+      localUD.set(true, forKey: Self.localCSkinOverrideKey)
+    }
   }
 
   // MARK: - Lifecycle Hooks
@@ -773,7 +824,8 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
     let rawPreedit: String
     if controller.keyboardContext.keyboardType.isChineseNineGrid {
-      rawPreedit = rime.t9UserInputKey
+      let t9Text = rime.t9UserInputKey
+      rawPreedit = t9Text.isEmpty ? rime.userInputKey : t9Text
     } else {
       rawPreedit = rime.userInputKey
     }
@@ -867,7 +919,21 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     )
     root.inlineInputMode = controller?.keyboardContext.enableEmbeddedInputMode ?? true
     root.hideFirstCandidate = settings.hideFirstCandidateInBar
-    root.showCandidateComments = controller?.keyboardContext.hamsterConfiguration?.toolbar?.displayCommentOfCandidateWord ?? false
+    let toolbarConfig = controller?.keyboardContext.hamsterConfiguration?.toolbar
+    root.showCandidateComments = toolbarConfig?.displayCommentOfCandidateWord ?? false
+    if let candidateSize = toolbarConfig?.candidateWordFontSize, candidateSize > 0 {
+      root.candidateFontSizeOverride = CGFloat(candidateSize)
+    } else {
+      root.candidateFontSizeOverride = nil
+    }
+    let configuredCodingSize = CGFloat(toolbarConfig?.codingAreaFontSize ?? 0)
+    let scaledFromCandidate: CGFloat = {
+      if let candidateSize = toolbarConfig?.candidateWordFontSize, candidateSize > 20 {
+        return CGFloat(candidateSize) * 0.72
+      }
+      return 15
+    }()
+    root.preeditFontSizeOverride = max(15, configuredCodingSize, scaledFromCandidate)
   }
 
   private func teardownCSkinView() {

@@ -7,10 +7,31 @@ import UIKit
 
 public final class CSkinPreeditView: UIView {
   private let label = UILabel(frame: .zero)
-  private var insets: UIEdgeInsets = .zero
+  private var insets: UIEdgeInsets = UIEdgeInsets(top: 2, left: 14, bottom: 2, right: 14)
+  private var lastRegionStyle: CSkinRegionStyle?
+  private var lastForegroundStyle: CSkinPreeditForegroundStyle?
 
   public var text: String = "" {
     didSet { label.text = text }
+  }
+
+  /// Optional user font-size override (pt). Clamped to `>= 14pt` for readability.
+  public var preeditFontSizeOverride: CGFloat? {
+    didSet {
+      if oldValue != preeditFontSizeOverride {
+        applyTypographyAndInsets()
+      }
+    }
+  }
+
+  /// Current rendered font size (pt), exposed for layout & snapshot verification.
+  public var currentFontPointSize: CGFloat {
+    label.font.pointSize
+  }
+
+  /// Current frame of the preedit text label inside `CSkinPreeditView`.
+  public var preeditLabelFrame: CGRect {
+    label.frame
   }
 
   public override init(frame: CGRect) {
@@ -19,6 +40,8 @@ public final class CSkinPreeditView: UIView {
     backgroundColor = .clear
     label.numberOfLines = 1
     label.lineBreakMode = .byTruncatingHead
+    label.font = UIFont.systemFont(ofSize: 15.0, weight: .regular)
+    label.textColor = .label
     addSubview(label)
   }
 
@@ -31,11 +54,30 @@ public final class CSkinPreeditView: UIView {
     regionStyle: CSkinRegionStyle?,
     foregroundStyle: CSkinPreeditForegroundStyle?
   ) {
-    insets = regionStyle?.insets.uiEdgeInsets ?? .zero
-    let fontSize = CGFloat(foregroundStyle?.fontSize?.resolve() ?? 15.0)
-    let weight = foregroundStyle?.fontWeight?.uiFontWeight ?? .regular
-    label.font = UIFont.systemFont(ofSize: fontSize, weight: weight)
-    label.textColor = foregroundStyle?.textColor?.uiColor ?? .label
+    lastRegionStyle = regionStyle
+    lastForegroundStyle = foregroundStyle
+    applyTypographyAndInsets()
+  }
+
+  private func applyTypographyAndInsets() {
+    let raw = lastRegionStyle?.insets.uiEdgeInsets ?? .zero
+    // Keep generous horizontal padding (>= 14pt) so preedit never hugs x = 0 inside iOS 26 rounded corners.
+    insets = UIEdgeInsets(
+      top: raw.top,
+      left: max(14.0, raw.left),
+      bottom: raw.bottom,
+      right: max(14.0, raw.right)
+    )
+    let skinSize = CGFloat(lastForegroundStyle?.fontSize?.resolve() ?? 15.0)
+    let effectiveSize: CGFloat
+    if let override = preeditFontSizeOverride, override > 0 {
+      effectiveSize = max(14.0, min(32.0, override))
+    } else {
+      effectiveSize = max(15.0, skinSize)
+    }
+    let weight = lastForegroundStyle?.fontWeight?.uiFontWeight ?? .regular
+    label.font = UIFont.systemFont(ofSize: effectiveSize, weight: weight)
+    label.textColor = lastForegroundStyle?.textColor?.uiColor ?? .label
     setNeedsLayout()
   }
 
@@ -71,6 +113,24 @@ public final class CSkinCandidateBarView: UIView, UICollectionViewDataSource, UI
     didSet {
       if oldValue != showComments { collectionView.reloadData() }
     }
+  }
+
+  /// Optional user font-size override (pt). Immediately rescales candidate text and recalculates pill widths.
+  public var candidateFontSizeOverride: CGFloat? {
+    didSet {
+      if oldValue != candidateFontSizeOverride {
+        collectionView.collectionViewLayout.invalidateLayout()
+        collectionView.reloadData()
+      }
+    }
+  }
+
+  /// Effective rendered candidate text font size (pt).
+  public var effectiveCandidateFontPointSize: CGFloat {
+    if let override = candidateFontSizeOverride, override > 0 {
+      return max(12.0, min(36.0, override))
+    }
+    return CGFloat(candidateStyle.textFontSize.resolve())
   }
 
   /// Optional inline preedit display string exposed for coordinator inspection.
@@ -214,7 +274,8 @@ public final class CSkinCandidateBarView: UIView, UICollectionViewDataSource, UI
     cell.configure(
       item: visibleCandidates[indexPath.item],
       style: candidateStyle,
-      showComments: showComments
+      showComments: showComments,
+      fontSizeOverride: candidateFontSizeOverride
     )
     return cell
   }
@@ -227,7 +288,7 @@ public final class CSkinCandidateBarView: UIView, UICollectionViewDataSource, UI
     sizeForItemAt indexPath: IndexPath
   ) -> CGSize {
     let item = visibleCandidates[indexPath.item]
-    let fontSize = CGFloat(candidateStyle.textFontSize.resolve())
+    let fontSize = effectiveCandidateFontPointSize
     let weight = candidateStyle.textFontWeight?.uiFontWeight ?? .regular
     let textFont = UIFont.systemFont(ofSize: fontSize, weight: weight)
     let textWidth = (item.text as NSString).size(withAttributes: [.font: textFont]).width
@@ -241,8 +302,8 @@ public final class CSkinCandidateBarView: UIView, UICollectionViewDataSource, UI
       extraWidth = (comment as NSString).size(withAttributes: [.font: cFont]).width + 4
     }
 
-    // Schema v2 spec: horizontal candidate cell width defaults to `textWidth + 16pt` (8pt left + 8pt right).
-    let width = ceil(max(28, textWidth + extraWidth + 16))
+    // Schema v2 horizontal pill sizing (generous 9pt horizontal breathing room per side matching iOS 26 demo).
+    let width = ceil(max(36, textWidth + extraWidth + 18))
     return CGSize(width: width, height: max(1, collectionView.bounds.height))
   }
 
@@ -313,12 +374,23 @@ private final class CSkinCandidateCell: UICollectionViewCell {
     didSet { updatePillColor() }
   }
 
-  func configure(item: CSkinCandidateItem, style: CSkinCandidateStyle, showComments: Bool) {
+  func configure(
+    item: CSkinCandidateItem,
+    style: CSkinCandidateStyle,
+    showComments: Bool,
+    fontSizeOverride: CGFloat? = nil
+  ) {
     self.style = style
     self.isPreferredItem = item.isPreferred
 
+    let effectiveFontSize: CGFloat
+    if let override = fontSizeOverride, override > 0 {
+      effectiveFontSize = max(12.0, min(36.0, override))
+    } else {
+      effectiveFontSize = CGFloat(style.textFontSize.resolve())
+    }
     let textFont = UIFont.systemFont(
-      ofSize: CGFloat(style.textFontSize.resolve()),
+      ofSize: effectiveFontSize,
       weight: style.textFontWeight?.uiFontWeight ?? .regular
     )
     titleLabel.font = textFont
@@ -422,7 +494,13 @@ public final class CSkinT9PinyinStripView: UIView, UICollectionViewDataSource, U
     appearance: CSkinAppearance = .light,
     assetCache: CSkinAssetCache? = nil
   ) {
-    contentInsets = collectionNode.insets.uiEdgeInsets
+    let rawInsets = collectionNode.insets.uiEdgeInsets
+    contentInsets = UIEdgeInsets(
+      top: rawInsets.top,
+      left: max(10.0, rawInsets.left),
+      bottom: rawInsets.bottom,
+      right: max(10.0, rawInsets.right)
+    )
 
     backgroundLayerView?.removeFromSuperview()
     backgroundLayerView = nil

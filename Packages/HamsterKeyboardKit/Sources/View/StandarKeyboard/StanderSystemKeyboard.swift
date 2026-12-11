@@ -261,6 +261,29 @@ public class StanderSystemKeyboard: KeyboardTouchView {
       }
     }
 
+    // Enforce proportional row & intra-row equal heights so height offsets stretch all rows evenly.
+    if let firstRowAnchor = keyboardRows.first?.first {
+      let firstRowBaseHeight = max(1, firstRowAnchor.item.size.height)
+      for (rowIdx, row) in keyboardRows.enumerated() {
+        guard let rowAnchor = row.first else { continue }
+        let rowBaseHeight = max(1, rowAnchor.item.size.height)
+        if rowIdx > 0 {
+          staticConstraints.append(
+            rowAnchor.heightAnchor.constraint(
+              equalTo: firstRowAnchor.heightAnchor,
+              multiplier: rowBaseHeight / firstRowBaseHeight
+            )
+          )
+        }
+        for button in row.dropFirst() {
+          let ratio = max(1, button.item.size.height) / rowBaseHeight
+          staticConstraints.append(
+            button.heightAnchor.constraint(equalTo: rowAnchor.heightAnchor, multiplier: ratio)
+          )
+        }
+      }
+    }
+
     NSLayoutConstraint.activate(staticConstraints + dynamicConstraints)
   }
 

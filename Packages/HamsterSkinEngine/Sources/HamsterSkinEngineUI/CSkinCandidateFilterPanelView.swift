@@ -38,6 +38,23 @@ public final class CSkinCandidateFilterPanelView: UIView, UICollectionViewDataSo
   public var onBackspace: (() -> Void)?
   public var strokeMatcher: ((CSkinCandidateItem, CSkinStrokeCategory) -> Bool)?
 
+  /// Optional user font-size override (pt) for candidates inside the expanded filter panel.
+  public var candidateFontSizeOverride: CGFloat? {
+    didSet {
+      if oldValue != candidateFontSizeOverride {
+        collectionView.collectionViewLayout.invalidateLayout()
+        collectionView.reloadData()
+      }
+    }
+  }
+
+  private var effectiveCandidateFontSize: CGFloat {
+    if let override = candidateFontSizeOverride, override > 0 {
+      return max(12.0, min(36.0, override))
+    }
+    return CGFloat(panelStyle.resolvedCandidateStyle().fontSize ?? 20)
+  }
+
   public override init(frame: CGRect) {
     flowLayout.scrollDirection = .vertical
     flowLayout.minimumInteritemSpacing = 6
@@ -353,7 +370,8 @@ public final class CSkinCandidateFilterPanelView: UIView, UICollectionViewDataSo
     cell.configure(
       item: item,
       partStyle: panelStyle.resolvedCandidateStyle(),
-      cornerRadius: candidateCornerRadius
+      cornerRadius: candidateCornerRadius,
+      fontSizeOverride: candidateFontSizeOverride
     )
     return cell
   }
@@ -364,11 +382,11 @@ public final class CSkinCandidateFilterPanelView: UIView, UICollectionViewDataSo
     sizeForItemAt indexPath: IndexPath
   ) -> CGSize {
     let item = filteredCandidates[indexPath.item]
-    let part = panelStyle.resolvedCandidateStyle()
-    let font = UIFont.systemFont(ofSize: CGFloat(part.fontSize ?? 20), weight: .regular)
+    let fontSize = effectiveCandidateFontSize
+    let font = UIFont.systemFont(ofSize: fontSize, weight: .regular)
     let textW = ceil((item.text as NSString).size(withAttributes: [.font: font]).width)
     let minColW = max(44, floor((collectionView.bounds.width - 16 - 30) / 6.0))
-    return CGSize(width: max(minColW, textW + 18), height: 42)
+    return CGSize(width: max(minColW, textW + 18), height: max(42, ceil(fontSize * 1.9)))
   }
 
   public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -406,12 +424,23 @@ private final class CSkinFilterCandidateCell: UICollectionViewCell {
     didSet { updateColors() }
   }
 
-  func configure(item: CSkinCandidateItem, partStyle: CSkinFilterPartStyle, cornerRadius: CGFloat) {
+  func configure(
+    item: CSkinCandidateItem,
+    partStyle: CSkinFilterPartStyle,
+    cornerRadius: CGFloat,
+    fontSizeOverride: CGFloat? = nil
+  ) {
     self.partStyle = partStyle
     self.isPreferred = item.isPreferred
     contentView.layer.cornerRadius = cornerRadius
     label.text = item.text
-    label.font = UIFont.systemFont(ofSize: CGFloat(partStyle.fontSize ?? 20), weight: .regular)
+    let size: CGFloat
+    if let override = fontSizeOverride, override > 0 {
+      size = max(12.0, min(36.0, override))
+    } else {
+      size = CGFloat(partStyle.fontSize ?? 20)
+    }
+    label.font = UIFont.systemFont(ofSize: size, weight: .regular)
     updateColors()
   }
 

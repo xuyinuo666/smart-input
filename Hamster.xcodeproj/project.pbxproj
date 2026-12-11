@@ -24,6 +24,13 @@
 		C0C7EAEC29E5A236008D4EE1 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0C7EAEF29E5A236008D4EE1 /* InfoPlist.strings */; };
 		A1B2C3D42D00000500AA0005 /* SmartInput in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42D00000400AA0004 /* SmartInput */; };
 		A1B2C3D42D00000700AA0007 /* iOS26-T9.cskin in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42D00000600AA0006 /* iOS26-T9.cskin */; };
+		A1B2C3D42D00010300AA0103 /* SmartInputSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42D00010200AA0102 /* SmartInputSnapshotTests.swift */; };
+		A1B2C3D42D00013000AA0130 /* HamsterKeyboardKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D42D00012000AA0120 /* HamsterKeyboardKit */; };
+		A1B2C3D42D00013100AA0131 /* HamsterKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D42D00012100AA0121 /* HamsterKit */; };
+		A1B2C3D42D00013200AA0132 /* HamsterPanelsCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D42D00012200AA0122 /* HamsterPanelsCore */; };
+		A1B2C3D42D00013300AA0133 /* HamsterPredictionCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D42D00012300AA0123 /* HamsterPredictionCore */; };
+		A1B2C3D42D00013400AA0134 /* HamsterSkinEngineCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D42D00012400AA0124 /* HamsterSkinEngineCore */; };
+		A1B2C3D42D00013500AA0135 /* HamsterSkinEngineUI in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D42D00012500AA0125 /* HamsterSkinEngineUI */; };
 		C0D672B429F1E0E7002D0439 /* SharedSupport.zip in Copy Rime SharedSupport */ = {isa = PBXBuildFile; fileRef = C0D672B329F1E066002D0439 /* SharedSupport.zip */; };
 		C0D856CC2B026FF6003DB275 /* wanxiang-mini.zip in Copy Rime SharedSupport */ = {isa = PBXBuildFile; fileRef = C0D856CA2B026FDA003DB275 /* wanxiang-mini.zip */; };
 		C0DA3F422AFB5AE9003E74DA /* RimeDeployBackgroundIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DA3F412AFB5AE9003E74DA /* RimeDeployBackgroundIntent.swift */; };
@@ -36,6 +43,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = C03E803B296D53650083E53A;
 			remoteInfo = HamsterKeyboard;
+		};
+		A1B2C3D42D00010900AA0109 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C03E801D296D4F4C0083E53A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C03E8024296D4F4C0083E53A;
+			remoteInfo = Hamster;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -73,6 +87,8 @@
 		A1B2C3D42D00000300AA0003 /* HamsterPrediction */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = HamsterPrediction; path = Packages/HamsterPrediction; sourceTree = "<group>"; };
 		A1B2C3D42D00000400AA0004 /* SmartInput */ = {isa = PBXFileReference; lastKnownFileType = folder; path = SmartInput; sourceTree = "<group>"; };
 		A1B2C3D42D00000600AA0006 /* iOS26-T9.cskin */ = {isa = PBXFileReference; lastKnownFileType = archive.zip; name = "iOS26-T9.cskin"; path = "Resources/SmartInput/Skins/iOS26-T9.cskin"; sourceTree = SOURCE_ROOT; };
+		A1B2C3D42D00010100AA0101 /* SmartInputSnapshotTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SmartInputSnapshotTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D42D00010200AA0102 /* SmartInputSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartInputSnapshotTests.swift; sourceTree = "<group>"; };
 		C00E006C2A1B6AFD00180F81 /* zh */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = zh; path = zh.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C01396F92AB499CA0043674A /* RimeSyncIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RimeSyncIntent.swift; sourceTree = "<group>"; };
 		C01396FA2AB499CA0043674A /* RimeDeployIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RimeDeployIntent.swift; sourceTree = "<group>"; };
@@ -126,6 +142,19 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1B2C3D42D00010700AA0107 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D42D00013000AA0130 /* HamsterKeyboardKit in Frameworks */,
+				A1B2C3D42D00013100AA0131 /* HamsterKit in Frameworks */,
+				A1B2C3D42D00013200AA0132 /* HamsterPanelsCore in Frameworks */,
+				A1B2C3D42D00013300AA0133 /* HamsterPredictionCore in Frameworks */,
+				A1B2C3D42D00013400AA0134 /* HamsterSkinEngineCore in Frameworks */,
+				A1B2C3D42D00013500AA0135 /* HamsterSkinEngineUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -175,10 +204,19 @@
 			children = (
 				C02435722A0490220080CFB4 /* Hamster */,
 				C03E803D296D53650083E53A /* HamsterKeyboard */,
+				A1B2C3D42D00010400AA0104 /* SmartInputSnapshotTests */,
 				C08387E82A55101A00EA8082 /* Packages */,
 				C071BECC2970108000E21FBC /* Resources */,
 				C03E8026296D4F4C0083E53A /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		A1B2C3D42D00010400AA0104 /* SmartInputSnapshotTests */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D42D00010200AA0102 /* SmartInputSnapshotTests.swift */,
+			);
+			path = SmartInputSnapshotTests;
 			sourceTree = "<group>";
 		};
 		C03E8026296D4F4C0083E53A /* Products */ = {
@@ -186,6 +224,7 @@
 			children = (
 				C03E8025296D4F4C0083E53A /* Hamster.app */,
 				C03E803C296D53650083E53A /* HamsterKeyboard.appex */,
+				A1B2C3D42D00010100AA0101 /* SmartInputSnapshotTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -294,6 +333,32 @@
 			productReference = C03E803C296D53650083E53A /* HamsterKeyboard.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A1B2C3D42D00010500AA0105 /* SmartInputSnapshotTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B2C3D42D00011100AA0111 /* Build configuration list for PBXNativeTarget "SmartInputSnapshotTests" */;
+			buildPhases = (
+				A1B2C3D42D00010600AA0106 /* Sources */,
+				A1B2C3D42D00010700AA0107 /* Frameworks */,
+				A1B2C3D42D00010800AA0108 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1B2C3D42D00011000AA0110 /* PBXTargetDependency */,
+			);
+			name = SmartInputSnapshotTests;
+			packageProductDependencies = (
+				A1B2C3D42D00012000AA0120 /* HamsterKeyboardKit */,
+				A1B2C3D42D00012100AA0121 /* HamsterKit */,
+				A1B2C3D42D00012200AA0122 /* HamsterPanelsCore */,
+				A1B2C3D42D00012300AA0123 /* HamsterPredictionCore */,
+				A1B2C3D42D00012400AA0124 /* HamsterSkinEngineCore */,
+				A1B2C3D42D00012500AA0125 /* HamsterSkinEngineUI */,
+			);
+			productName = SmartInputSnapshotTests;
+			productReference = A1B2C3D42D00010100AA0101 /* SmartInputSnapshotTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -310,6 +375,10 @@
 					C03E803B296D53650083E53A = {
 						CreatedOnToolsVersion = 14.2;
 						LastSwiftMigration = 1420;
+					};
+					A1B2C3D42D00010500AA0105 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = C03E8024296D4F4C0083E53A;
 					};
 				};
 			};
@@ -334,6 +403,7 @@
 			targets = (
 				C03E8024296D4F4C0083E53A /* Hamster */,
 				C03E803B296D53650083E53A /* HamsterKeyboard */,
+				A1B2C3D42D00010500AA0105 /* SmartInputSnapshotTests */,
 			);
 		};
 /* End PBXProject section */
@@ -361,6 +431,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1B2C3D42D00010800AA0108 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -385,6 +462,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1B2C3D42D00010600AA0106 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D42D00010300AA0103 /* SmartInputSnapshotTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -392,6 +477,11 @@
 			isa = PBXTargetDependency;
 			target = C03E803B296D53650083E53A /* HamsterKeyboard */;
 			targetProxy = C03EC39B2B06491E00DB741E /* PBXContainerItemProxy */;
+		};
+		A1B2C3D42D00011000AA0110 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C03E8024296D4F4C0083E53A /* Hamster */;
+			targetProxy = A1B2C3D42D00010900AA0109 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -703,6 +793,56 @@
 			};
 			name = Release;
 		};
+		A1B2C3D42D00011200AA0112 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 3.0.0;
+				OTHER_LDFLAGS = "";
+				PRODUCT_BUNDLE_IDENTIFIER = dev.fuxiao.app.Hamster.SmartInputSnapshotTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Hamster.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Hamster";
+			};
+			name = Debug;
+		};
+		A1B2C3D42D00011300AA0113 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 3.0.0;
+				OTHER_LDFLAGS = "";
+				PRODUCT_BUNDLE_IDENTIFIER = dev.fuxiao.app.Hamster.SmartInputSnapshotTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Hamster.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Hamster";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -733,6 +873,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		A1B2C3D42D00011100AA0111 /* Build configuration list for PBXNativeTarget "SmartInputSnapshotTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D42D00011200AA0112 /* Debug */,
+				A1B2C3D42D00011300AA0113 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -743,6 +892,30 @@
 		C053ADC22A5D503200EA7EEE /* HamsteriOS */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HamsteriOS;
+		};
+		A1B2C3D42D00012000AA0120 /* HamsterKeyboardKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HamsterKeyboardKit;
+		};
+		A1B2C3D42D00012100AA0121 /* HamsterKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HamsterKit;
+		};
+		A1B2C3D42D00012200AA0122 /* HamsterPanelsCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HamsterPanelsCore;
+		};
+		A1B2C3D42D00012300AA0123 /* HamsterPredictionCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HamsterPredictionCore;
+		};
+		A1B2C3D42D00012400AA0124 /* HamsterSkinEngineCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HamsterSkinEngineCore;
+		};
+		A1B2C3D42D00012500AA0125 /* HamsterSkinEngineUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HamsterSkinEngineUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

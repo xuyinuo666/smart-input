@@ -62,8 +62,46 @@ public final class CSkinKeyboardRootView: UIView {
     }
   }
 
+  /// Optional user font-size override (pt) for horizontal candidate bar and expanded candidate filter panel.
+  public var candidateFontSizeOverride: CGFloat? {
+    didSet {
+      if oldValue != candidateFontSizeOverride {
+        candidateBarViews.forEach { $0.candidateFontSizeOverride = candidateFontSizeOverride }
+        filterPanelView.candidateFontSizeOverride = candidateFontSizeOverride
+      }
+    }
+  }
+
+  /// Optional user font-size override (pt) for the non-inline preedit bar (`>= 14pt`).
+  public var preeditFontSizeOverride: CGFloat? {
+    didSet {
+      if oldValue != preeditFontSizeOverride {
+        preeditView.preeditFontSizeOverride = preeditFontSizeOverride
+        setNeedsLayout()
+        notifyPreferredHeightIfChanged()
+      }
+    }
+  }
+
   public var isCandidateFilterPanelVisible: Bool {
     !filterPanelView.isHidden
+  }
+
+  /// Read-only inspection helpers for layout & snapshot tests.
+  public func buttonView(named name: String) -> CSkinButtonView? {
+    allButtonViews.first { $0.buttonNode.name == name }
+  }
+
+  public var activeCandidateBarView: CSkinCandidateBarView? {
+    candidateBarViews.first
+  }
+
+  public var preeditBarView: CSkinPreeditView {
+    preeditView
+  }
+
+  public var activeT9PinyinStripView: CSkinT9PinyinStripView? {
+    t9PinyinStripViews.first
   }
 
   // MARK: - Region Containers & Overlays
@@ -297,19 +335,49 @@ public final class CSkinKeyboardRootView: UIView {
     CGSize(width: UIView.noIntrinsicMetric, height: preferredTotalHeight)
   }
 
+  private func computeRegionFrames(layout: CSkinKeyboardLayout, width: Double, screenHeight: Double) -> CSkinRegionFrames {
+    var frames = CSkinLayoutCalculator.calculateRegionFrames(
+      layout: layout,
+      width: width,
+      screenHeight: screenHeight,
+      inlineInputMode: inlineInputMode,
+      orientation: orientation,
+      heightConfig: heightConfig
+    )
+    if !inlineInputMode, frames.preeditFrame.height > 0 {
+      let minRequiredPreeditH = ceil(Double(preeditView.currentFontPointSize) + 10.0)
+      if minRequiredPreeditH > frames.preeditFrame.height {
+        let delta = minRequiredPreeditH - frames.preeditFrame.height
+        frames = CSkinRegionFrames(
+          preeditFrame: CSkinRect(x: 0, y: 0, width: width, height: minRequiredPreeditH),
+          toolbarFrame: CSkinRect(
+            x: 0,
+            y: frames.toolbarFrame.y + delta,
+            width: width,
+            height: frames.toolbarFrame.height
+          ),
+          keyboardFrame: CSkinRect(
+            x: 0,
+            y: frames.keyboardFrame.y + delta,
+            width: width,
+            height: frames.keyboardFrame.height
+          )
+        )
+      }
+    }
+    return frames
+  }
+
   public override func layoutSubviews() {
     super.layoutSubviews()
     guard let layout = activeLayout, bounds.width > 0 else { return }
 
     let screenH = Double(window?.screen.bounds.height ?? UIScreen.main.bounds.height)
     let scale = Double(window?.screen.scale ?? UIScreen.main.scale)
-    let frames = CSkinLayoutCalculator.calculateRegionFrames(
+    let frames = computeRegionFrames(
       layout: layout,
       width: Double(bounds.width),
-      screenHeight: screenH,
-      inlineInputMode: inlineInputMode,
-      orientation: orientation,
-      heightConfig: heightConfig
+      screenHeight: screenH
     )
 
     preferredTotalHeight = CGFloat(frames.totalHeight)
@@ -359,13 +427,10 @@ public final class CSkinKeyboardRootView: UIView {
   private func notifyPreferredHeightIfChanged() {
     guard let layout = activeLayout else { return }
     let screenH = Double(window?.screen.bounds.height ?? UIScreen.main.bounds.height)
-    let frames = CSkinLayoutCalculator.calculateRegionFrames(
+    let frames = computeRegionFrames(
       layout: layout,
       width: Double(max(bounds.width, 390)),
-      screenHeight: screenH,
-      inlineInputMode: inlineInputMode,
-      orientation: orientation,
-      heightConfig: heightConfig
+      screenHeight: screenH
     )
     let nextHeight = CGFloat(frames.totalHeight)
     preferredTotalHeight = nextHeight
@@ -417,6 +482,7 @@ public final class CSkinKeyboardRootView: UIView {
     // Preedit area
     installRegionBackground(regionStyle: layout.preeditStyle, in: preeditContainer, layout: layout)
     preeditContainer.bringSubviewToFront(preeditView)
+    preeditView.preeditFontSizeOverride = preeditFontSizeOverride
     preeditView.configure(regionStyle: layout.preeditStyle, foregroundStyle: layout.resolvedPreeditForegroundStyle)
     preeditView.text = preeditDisplayText
 
@@ -436,6 +502,7 @@ public final class CSkinKeyboardRootView: UIView {
     wireSubClassifiedPairIfNeeded(in: keyboardContainer, layout: layout)
 
     // Configure candidate filter panel
+    filterPanelView.candidateFontSizeOverride = candidateFontSizeOverride
     filterPanelView.configure(
       style: layout.candidateFilterPanelStyle,
       candidateCornerRadius: layout.resolvedHorizontalCandidateStyle?.backgroundCornerRadius
@@ -445,6 +512,7 @@ public final class CSkinKeyboardRootView: UIView {
     for bar in candidateBarViews {
       bar.hideFirstCandidate = hideFirstCandidate
       bar.showComments = showCandidateComments
+      bar.candidateFontSizeOverride = candidateFontSizeOverride
       bar.preeditDisplayText = preeditDisplayText
       bar.updateCandidates(currentCandidates)
     }

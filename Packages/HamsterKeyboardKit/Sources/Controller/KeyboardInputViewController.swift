@@ -59,6 +59,7 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     view.backgroundColor = .clear
     inputView?.isOpaque = false
     inputView?.backgroundColor = .clear
+    keyboardContext.reloadHamsterConfiguration()
     setupRIME()
     viewWillSetupKeyboard()
     viewWillSyncWithContext()

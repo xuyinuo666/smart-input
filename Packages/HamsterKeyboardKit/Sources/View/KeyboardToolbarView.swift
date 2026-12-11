@@ -140,7 +140,8 @@ class KeyboardToolbarView: NibLessView {
   override func layoutSubviews() {
     super.layoutSubviews()
 
-    if userInterfaceStyle != keyboardContext.colorScheme {
+    let latestStyle = appearance.candidateBarStyle
+    if userInterfaceStyle != keyboardContext.colorScheme || latestStyle != self.style {
       userInterfaceStyle = keyboardContext.colorScheme
       setupAppearance()
       candidateBarView.setStyle(self.style)
@@ -287,9 +288,8 @@ class KeyboardToolbarView: NibLessView {
         // 检测是否启用内嵌编码
         guard !keyboardContext.enableEmbeddedInputMode else { return }
         if self.keyboardContext.keyboardType.isChineseNineGrid {
-          // Debug
-          // self.phoneticArea.text = inputKeys + " | " + self.rimeContext.t9UserInputKey
-          candidateBarView.phoneticLabel.text = self.rimeContext.t9UserInputKey
+          let t9Text = self.rimeContext.t9UserInputKey
+          candidateBarView.phoneticLabel.text = t9Text.isEmpty ? $0 : t9Text
         } else {
           candidateBarView.phoneticLabel.text = $0
         }

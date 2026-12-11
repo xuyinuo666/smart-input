@@ -47,8 +47,11 @@ public class HamsterConfigurationRepositories {
 
   public func saveToPropertyList(config: HamsterConfiguration, path: URL) throws {
     let data = try PropertyListEncoder().encode(config)
-    try? FileManager.default.removeItem(at: path)
-    FileManager.default.createFile(atPath: path.path, contents: data)
+    let parentDir = path.deletingLastPathComponent()
+    if !FileManager.default.fileExists(atPath: parentDir.path) {
+      try FileManager.default.createDirectory(at: parentDir, withIntermediateDirectories: true)
+    }
+    try data.write(to: path, options: .atomic)
   }
 
   public func saveToJSON(config: HamsterConfiguration, path: URL) throws {

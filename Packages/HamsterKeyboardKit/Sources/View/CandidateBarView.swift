@@ -32,7 +32,7 @@ public class CandidateBarView: NibLessView {
   private var userInterfaceStyle: UIUserInterfaceStyle
 
   /// 拼音Label
-  lazy var phoneticLabel: UILabel = {
+  public lazy var phoneticLabel: UILabel = {
     let label = UILabel(frame: .zero)
     label.textAlignment = .left
     label.numberOfLines = 1
@@ -41,6 +41,11 @@ public class CandidateBarView: NibLessView {
     label.translatesAutoresizingMaskIntoConstraints = false
     return label
   }()
+
+  /// 当前生效的候选栏样式（含字号）
+  public var currentStyle: CandidateBarStyle {
+    style
+  }
 
   /// 划动分页的候选文字区域
   lazy var candidatesArea: CandidateWordsCollectionView = {
@@ -153,6 +158,8 @@ public class CandidateBarView: NibLessView {
   /// 激活视图约束
   override public func activateViewConstraints() {
     let buttonInsets = layoutConfig.buttonInsets
+    let preeditHorizontalInset = max(buttonInsets.left, 16)
+    let candidatesLeadingInset = max(buttonInsets.left, 12)
     let codingAreaHeight: CGFloat = keyboardContext.heightOfCodingArea
     let controlStateHeight: CGFloat = keyboardContext.heightOfToolbar - (keyboardContext.enableEmbeddedInputMode ? 0 : codingAreaHeight)
     let candidatesView = keyboardContext.swipePaging ? candidatesArea : candidatesPagingArea
@@ -163,7 +170,7 @@ public class CandidateBarView: NibLessView {
         NSLayoutConstraint.activate([
           candidatesView.topAnchor.constraint(equalTo: topAnchor),
           candidatesView.bottomAnchor.constraint(equalTo: bottomAnchor),
-          candidatesView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: buttonInsets.left),
+          candidatesView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: candidatesLeadingInset),
           candidatesView.trailingAnchor.constraint(equalTo: controlStateView.leadingAnchor),
 
           controlStateView.heightAnchor.constraint(equalTo: controlStateView.widthAnchor, multiplier: 1.0),
@@ -175,21 +182,21 @@ public class CandidateBarView: NibLessView {
         NSLayoutConstraint.activate([
           candidatesView.topAnchor.constraint(equalTo: topAnchor),
           candidatesView.bottomAnchor.constraint(equalTo: bottomAnchor),
-          candidatesView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: buttonInsets.left),
-          candidatesView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -buttonInsets.right)
+          candidatesView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: candidatesLeadingInset),
+          candidatesView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -max(buttonInsets.right, 12))
         ])
       }
     } else {
       if keyboardContext.swipePaging {
         NSLayoutConstraint.activate([
-          phoneticLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: buttonInsets.left),
-          phoneticLabel.trailingAnchor.constraint(equalTo: trailingAnchor),
-          phoneticLabel.topAnchor.constraint(equalTo: topAnchor),
+          phoneticLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: preeditHorizontalInset),
+          phoneticLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -preeditHorizontalInset),
+          phoneticLabel.topAnchor.constraint(equalTo: topAnchor, constant: 2),
           phoneticLabel.heightAnchor.constraint(equalToConstant: codingAreaHeight),
 
           candidatesView.topAnchor.constraint(equalTo: phoneticLabel.bottomAnchor),
           candidatesView.bottomAnchor.constraint(equalTo: bottomAnchor),
-          candidatesView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: buttonInsets.left),
+          candidatesView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: candidatesLeadingInset),
           candidatesView.trailingAnchor.constraint(equalTo: controlStateView.leadingAnchor),
 
           controlStateView.heightAnchor.constraint(equalTo: controlStateView.widthAnchor, multiplier: 1.0),
@@ -199,15 +206,15 @@ public class CandidateBarView: NibLessView {
         ])
       } else {
         NSLayoutConstraint.activate([
-          phoneticLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: buttonInsets.left),
-          phoneticLabel.trailingAnchor.constraint(equalTo: trailingAnchor),
-          phoneticLabel.topAnchor.constraint(equalTo: topAnchor),
+          phoneticLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: preeditHorizontalInset),
+          phoneticLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -preeditHorizontalInset),
+          phoneticLabel.topAnchor.constraint(equalTo: topAnchor, constant: 2),
           phoneticLabel.heightAnchor.constraint(equalToConstant: codingAreaHeight),
 
           candidatesView.topAnchor.constraint(equalTo: phoneticLabel.bottomAnchor),
           candidatesView.bottomAnchor.constraint(equalTo: bottomAnchor),
-          candidatesView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: buttonInsets.left),
-          candidatesView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -buttonInsets.right)
+          candidatesView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: candidatesLeadingInset),
+          candidatesView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -max(buttonInsets.right, 12))
         ])
       }
     }

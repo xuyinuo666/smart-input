@@ -80,6 +80,7 @@ class CandidatesPagingCollectionView: UICollectionView {
 
   func setupStyle(_ style: CandidateBarStyle) {
     self.style = style
+    self.collectionViewLayout.invalidateLayout()
 
     // 重新加载数据
     reloadDiffableDataSource()

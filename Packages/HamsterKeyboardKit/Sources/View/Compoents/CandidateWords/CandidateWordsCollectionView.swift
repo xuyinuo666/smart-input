@@ -110,6 +110,7 @@ public class CandidateWordsCollectionView: UICollectionView {
 
   func setupStyle(_ style: CandidateBarStyle) {
     self.style = style
+    self.collectionViewLayout.invalidateLayout()
     self.reloadData()
   }
 

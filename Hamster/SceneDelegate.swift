@@ -17,7 +17,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISceneDelegate {
 
     if window == nil {
       let window = UIWindow(windowScene: windowScene)
-      window.rootViewController = HamsterAppDependencyContainer.shared.makeRootController()
+      if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+        let hostVC = UIViewController()
+        hostVC.view.backgroundColor = .systemBackground
+        window.rootViewController = hostVC
+      } else {
+        window.rootViewController = HamsterAppDependencyContainer.shared.makeRootController()
+      }
       self.window = window
       window.makeKeyAndVisible()
     }
@@ -64,7 +70,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISceneDelegate {
 
     if window == nil {
       let window = UIWindow(windowScene: windowScene)
-      window.rootViewController = HamsterAppDependencyContainer.shared.makeRootController()
+      if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+        let hostVC = UIViewController()
+        hostVC.view.backgroundColor = .systemBackground
+        window.rootViewController = hostVC
+      } else {
+        window.rootViewController = HamsterAppDependencyContainer.shared.makeRootController()
+      }
       self.window = window
       window.makeKeyAndVisible()
     }

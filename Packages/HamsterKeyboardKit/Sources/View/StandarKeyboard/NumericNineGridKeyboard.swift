@@ -199,7 +199,7 @@ public class NumericNineGridKeyboard: KeyboardTouchView, UICollectionViewDelegat
 
           // 最后一行添加按键相对视图的 bottom 约束
           if button.row + 1 == keyboardRows.endIndex {
-            staticConstraints.append(button.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor))
+            staticConstraints.append(button.bottomAnchor.constraint(equalTo: bottomAnchor))
           }
         }
 
@@ -224,6 +224,19 @@ public class NumericNineGridKeyboard: KeyboardTouchView, UICollectionViewDelegat
     if let firstItem = availableItems.first {
       for item in availableItems.dropFirst() {
         staticConstraints.append(item.widthAnchor.constraint(equalTo: firstItem.widthAnchor))
+      }
+    }
+
+    // Keep all 4 rows and all keys within each row equal height across keyboard height offsets.
+    if let firstRowAnchor = keyboardRows.first?.first {
+      for (rowIdx, row) in keyboardRows.enumerated() {
+        guard let rowAnchor = row.first else { continue }
+        if rowIdx > 0 {
+          staticConstraints.append(rowAnchor.heightAnchor.constraint(equalTo: firstRowAnchor.heightAnchor))
+        }
+        for button in row.dropFirst() {
+          staticConstraints.append(button.heightAnchor.constraint(equalTo: rowAnchor.heightAnchor))
+        }
       }
     }
 

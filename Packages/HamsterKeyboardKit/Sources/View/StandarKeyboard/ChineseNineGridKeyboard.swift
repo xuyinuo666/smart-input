@@ -286,6 +286,21 @@ public class ChineseNineGridKeyboard: KeyboardTouchView, UICollectionViewDelegat
       }
     }
 
+    // Enforce equal row & intra-row key heights so positive/negative keyboard height offsets
+    // distribute evenly across all 4 rows instead of stretching only key `1` (row 0, col 0).
+    if let firstRowAnchor = keyboardRows.first?.first {
+      for (rowIdx, row) in keyboardRows.enumerated() {
+        guard let rowAnchor = row.first else { continue }
+        if rowIdx > 0 {
+          staticConstraints.append(rowAnchor.heightAnchor.constraint(equalTo: firstRowAnchor.heightAnchor))
+        }
+        for button in row.dropFirst() {
+          if button === returnButton { continue }
+          staticConstraints.append(button.heightAnchor.constraint(equalTo: rowAnchor.heightAnchor))
+        }
+      }
+    }
+
     NSLayoutConstraint.activate(staticConstraints + dynamicHeightConstraints)
   }
 

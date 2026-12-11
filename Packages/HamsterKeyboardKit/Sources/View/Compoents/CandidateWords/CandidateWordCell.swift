@@ -41,13 +41,18 @@ class CandidateWordCell: UICollectionViewCell {
     fatalError("init(coder:) has not been implemented")
   }
 
-  /// 当每次 CandidateSuggestion 发生变化时调用此方法，来更新 UI
+  /// 当每次 CandidateSuggestion 或样式（含字号）发生变化时调用此方法，来更新 UI
   func updateWithCandidateSuggestion(
     _ suggestion: CandidateSuggestion,
     style: CandidateBarStyle? = nil,
     showIndex: Bool? = nil,
     showComment: Bool? = nil
   ) {
+    let styleChanged = self.style != style
+    let showIndexChanged = showIndex != nil && self.showIndex != showIndex
+    let showCommentChanged = showComment != nil && self.showComment != showComment
+    let suggestionChanged = candidateSuggestion != suggestion
+
     self.style = style
     if let showIndex = showIndex {
       self.showIndex = showIndex
@@ -55,7 +60,7 @@ class CandidateWordCell: UICollectionViewCell {
     if let showComment = showComment {
       self.showComment = showComment
     }
-    guard candidateSuggestion != suggestion else { return }
+    guard suggestionChanged || styleChanged || showIndexChanged || showCommentChanged else { return }
     candidateSuggestion = suggestion
 
     // 调用此方法后，下面重载的属性 configurationState 就会包含新的 candidateSuggestion

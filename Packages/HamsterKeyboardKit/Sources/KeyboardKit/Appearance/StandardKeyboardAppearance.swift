@@ -185,21 +185,26 @@ open class StandardKeyboardAppearance: KeyboardAppearance {
 
   /// 默认拼写区文字大小
   open var phoneticTextFontSize: CGFloat {
-    12
+    15
   }
 
   /// 候选栏样式
   open var candidateBarStyle: CandidateBarStyle {
-    var phoneticTextFontSize: CGFloat = phoneticTextFontSize
-    if let size = keyboardContext.hamsterConfiguration?.toolbar?.codingAreaFontSize {
-      phoneticTextFontSize = CGFloat(size)
-    }
-    let phoneticTextFont = UIFont.systemFont(ofSize: phoneticTextFontSize)
+    let toolbarConfig = keyboardContext.hamsterConfiguration?.toolbar
+    let configuredCodingSize = CGFloat(toolbarConfig?.codingAreaFontSize ?? 0)
+    let scaledFromCandidate: CGFloat = {
+      if let candSize = toolbarConfig?.candidateWordFontSize, candSize > 20 {
+        return CGFloat(candSize) * 0.72
+      }
+      return phoneticTextFontSize
+    }()
+    let resolvedPhoneticSize = max(phoneticTextFontSize, configuredCodingSize, scaledFromCandidate)
+    let phoneticTextFont = UIFont.systemFont(ofSize: resolvedPhoneticSize, weight: .regular)
 
     var candidateTextFont: UIFont = KeyboardFont.title3.font
     var candidateCommentFont: UIFont = KeyboardFont.caption2.font
     var candidateLabelFont: UIFont = KeyboardFont.caption2.font
-    if let toolbarConfig = keyboardContext.hamsterConfiguration?.toolbar {
+    if let toolbarConfig = toolbarConfig {
       if let candidateTextFontSize = toolbarConfig.candidateWordFontSize {
         candidateTextFont = UIFont.systemFont(ofSize: CGFloat(candidateTextFontSize))
       }
