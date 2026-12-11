@@ -243,7 +243,8 @@ class KeyboardRootView: NibLessView {
   }
 
   override func setupAppearance() {
-    let useTransparentGlass = !keyboardContext.enableColorSchema
+    let colorSchemaEnabled = keyboardContext.hamsterConfiguration?.keyboard?.enableColorSchema ?? false
+    let useTransparentGlass = !colorSchemaEnabled
       && (smartInputCoordinator?.settings.enableLiquidGlassTransparentBackground
         ?? SmartInputSettingsStore.shared.load().enableLiquidGlassTransparentBackground)
     if useTransparentGlass {
