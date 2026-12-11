@@ -247,7 +247,7 @@ public final class SmartInputKeyboardHeightViewController: UITableViewController
     let p = Int(settings.keyboardHeightPortraitOffset.rounded())
     let l = Int(settings.keyboardHeightLandscapeOffset.rounded())
     let t = Int(settings.toolbarTopStripHeightOffset.rounded())
-    let effectiveTop = max(0, 32 + t)
+    let effectiveTop = max(0, 22 + t)
     portraitValueLabel.text = "竖屏高度偏移：\(p > 0 ? "+\(p)" : "\(p)") pt"
     landscapeValueLabel.text = "横屏高度偏移：\(l > 0 ? "+\(l)" : "\(l)") pt"
     topStripValueLabel.text = effectiveTop == 0
@@ -274,7 +274,7 @@ public final class SmartInputKeyboardHeightViewController: UITableViewController
 
   public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
     if section == 2 {
-      return "控制候选栏上方（九宫格拼音条/留白区域）的高度；调至 -32 pt 可完全收起该区域，不影响下方候选栏和按键区高度。"
+      return "控制候选栏上方（九宫格拼音条/留白区域）的高度，默认 22 pt；调至 -22 pt 及以下可完全收起该区域，不影响下方候选栏和按键区高度。"
     }
     return nil
   }

@@ -182,11 +182,13 @@ struct ReturnKeyHasTextTrackerTests {
     #expect(state.backgroundStyle == "funcKeyBg")
   }
 
-  @Test("Top strip height adjustment scales only topStripRowStyle while keeping candidateRowStyle fixed at 52pt")
+  @Test("Top strip height adjustment scales only topStripRowStyle (default 22pt, no idle hairline) while keeping candidateRowStyle fixed at 52pt")
   func topStripHeightAdjustment() throws {
     let layout = try loadBundledPinyinLayout()
+    let idleTopStrip = try #require(layout.buttons["toolbarTopStrip"])
+    #expect(idleTopStrip.backgroundStyle == "transparentBg")
 
-    for offset in [-32.0, -16.0, 0.0, 16.0, 30.0] {
+    for offset in [-32.0, -22.0, -10.0, 0.0, 16.0, 30.0] {
       let cfg = KeyboardHeightConfig(topStripOffset: offset)
       let frames = CSkinLayoutCalculator.calculateRegionFrames(
         layout: layout,
@@ -196,11 +198,11 @@ struct ReturnKeyHasTextTrackerTests {
         orientation: .portrait,
         heightConfig: cfg
       )
-      let expectedTop = max(0, 32.0 + offset)
+      let expectedTop = max(0, 22.0 + offset)
       #expect(abs(frames.toolbarFrame.height - (expectedTop + 52.0)) < 0.01)
 
       let strip = try #require(
-        CSkinLayoutCalculator.topStripAdjustment(layout: layout, baseToolbarHeight: 84, heightConfig: cfg)
+        CSkinLayoutCalculator.topStripAdjustment(layout: layout, baseToolbarHeight: 74, heightConfig: cfg)
       )
       #expect(abs(strip.effectiveTopStripHeight - expectedTop) < 0.01)
       #expect(abs(strip.candidateRowHeight - 52.0) < 0.01)

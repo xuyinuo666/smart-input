@@ -38,7 +38,7 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
     Self.ensureBundledSkinsInstalledShared(using: skinManager)
   }
 
-  /// Idempotent shared helper called on every app launch so `iOS26-T9.cskin` is always ready in App Group `Skins/`.
+  /// Idempotent shared helper called on every app launch so `iOS26-T9.cskin` is always ready and up-to-date in App Group `Skins/`.
   public static func ensureBundledSkinsInstalledShared(
     using manager: CSkinManager = CSkinManager(storageDirectoryURL: AppGroupResolver.shared.skinsDirectoryURL())
   ) {
@@ -46,6 +46,21 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
     guard let archiveURL = FileManager.smartInputBundledResourceURL(subpath: "Skins/iOS26-T9.cskin") else {
       return
     }
+    let fingerprintKey = "smartinput.bundledSkin.iOS26T9.fingerprint"
+    let attrs = try? FileManager.default.attributesOfItem(atPath: archiveURL.path)
+    let size = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+    let mtime = Int64(((attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0))
+    let currentFingerprint = "\(size)-\(mtime)"
+    let sharedUD = AppGroupResolver.shared.sharedUserDefaults()
+    let storedFingerprint = sharedUD.string(forKey: fingerprintKey)
+
+    if storedFingerprint != currentFingerprint,
+       (try? manager.installBundledSkinIfNeeded(archiveURL: archiveURL, overwrite: true)) != nil
+    {
+      sharedUD.set(currentFingerprint, forKey: fingerprintKey)
+      return
+    }
+
     _ = try? manager.loadOrInstallSkin(
       named: "iOS26-T9",
       bundledArchiveURL: archiveURL

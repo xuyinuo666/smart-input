@@ -281,7 +281,7 @@ final class SmartInputQuickMenuView: UIView {
     contentStack.addArrangedSubview(row)
 
     let topVal = Int(currentTopStripOffset.rounded())
-    let effectiveTop = max(0, 32 + topVal)
+    let effectiveTop = max(0, 22 + topVal)
     let topSigned = topVal > 0 ? "+\(topVal) pt" : "\(topVal) pt"
     let topReadout = UILabel()
     topReadout.text = effectiveTop == 0

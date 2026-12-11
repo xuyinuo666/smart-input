@@ -211,5 +211,42 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     applyWeChatContext(proxyHasText: false)
     XCTAssertTrue(enterBtn.resolvedState.disabled)
   }
+
+  /// Verifies compact fixed keyboard height (74pt toolbar + 220pt keys = 294pt) with zero jump across
+  /// idle / predictions / composing, no idle horizontal hairline, and T9 strip hairline shown only when syllables exist.
+  func testCompactFixedTopStripAndNoIdleHairline() throws {
+    let root = try makeMountedKeyboard(keyboardType: "pinyin", topStripOffset: 0, width: 440)
+    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
+
+    let idleTopStrip = try XCTUnwrap(root.buttonView(named: "toolbarTopStrip"))
+    XCTAssertEqual(idleTopStrip.resolvedState.backgroundStyle, "transparentBg")
+
+    let t9Strip = try XCTUnwrap(root.activeT9PinyinStripView)
+    XCTAssertFalse(t9Strip.isDividerBackgroundVisible, "Divider must stay hidden when T9 syllable strip is empty")
+
+    // Post-commit predictions (no syllables): height stays fixed at 294pt, divider stays hidden
+    root.updateRuntimeContext(CSkinRuntimeContext(isPreediting: false, hasText: true))
+    root.updateCandidates([CSkinCandidateItem(index: 0, text: "好的", isPrediction: true)], t9PinyinSyllables: [], isComposing: false)
+    root.setNeedsLayout()
+    root.layoutIfNeeded()
+    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
+    XCTAssertFalse(t9Strip.isDividerBackgroundVisible, "Prediction bar must not flash stray T9 divider line")
+
+    // Active T9 composing with syllables: height stays fixed at 294pt, divider becomes visible
+    root.updateRuntimeContext(CSkinRuntimeContext(isPreediting: true, hasText: false))
+    root.updateCandidates([CSkinCandidateItem(index: 0, text: "你好", isPrediction: false)], t9PinyinSyllables: ["ni", "mi"], isComposing: true)
+    root.setNeedsLayout()
+    root.layoutIfNeeded()
+    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
+    XCTAssertTrue(t9Strip.isDividerBackgroundVisible, "Active T9 syllable strip should show its subtle bottom divider")
+
+    // Returning to idle: divider hides again and height stays fixed at 294pt
+    root.updateRuntimeContext(CSkinRuntimeContext(isPreediting: false, hasText: false))
+    root.updateCandidates([], t9PinyinSyllables: [], isComposing: false)
+    root.setNeedsLayout()
+    root.layoutIfNeeded()
+    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
+    XCTAssertFalse(t9Strip.isDividerBackgroundVisible)
+  }
 }
 #endif

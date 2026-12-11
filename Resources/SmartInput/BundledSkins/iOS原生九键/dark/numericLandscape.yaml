@@ -1,6 +1,6 @@
 # iOS 26 Native T9 Skin for Yuanshu / Hamster
 preeditHeight: 20
-toolbarHeight: 62
+toolbarHeight: 56
 keyboardHeight: 162
 
 _palette:
@@ -128,10 +128,10 @@ toolbarLayout:
         - Cell: toolbarDismissBtn
 
 topStripRowStyle:
-  size: { height: '24/62' }
+  size: { height: '18/56' }
 
 candidateRowStyle:
-  size: { height: '38/62' }
+  size: { height: '38/56' }
 
 toolbarTopSpacer:
   backgroundStyle: transparentBg

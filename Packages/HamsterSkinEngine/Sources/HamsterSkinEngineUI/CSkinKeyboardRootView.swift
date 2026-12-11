@@ -160,7 +160,7 @@ public final class CSkinKeyboardRootView: UIView {
   public private(set) var deviceIdiom: CSkinDeviceIdiom = .phone
   public private(set) var orientation: CSkinOrientation = .portrait
   public private(set) var runtimeContext = CSkinRuntimeContext()
-  public private(set) var preferredTotalHeight: CGFloat = 304
+  public private(set) var preferredTotalHeight: CGFloat = 294
 
   public var heightConfig: KeyboardHeightConfig = .default {
     didSet {
