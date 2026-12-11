@@ -22,26 +22,31 @@ public struct PasteBannerPayload: Equatable, Sendable {
   public let isOTP: Bool
   /// Optional OTP badge label (e.g. `"验证码"`, `"取件码"`, `"OTP"`).
   public let otpLabel: String?
+  /// Optional source badge label for remote/synced clipboard items (e.g. `"云同步"` or device name).
+  public let sourceBadge: String?
 
   public init(
     item: ClipboardItem,
     displayText: String,
     insertText: String,
     isOTP: Bool,
-    otpLabel: String?
+    otpLabel: String?,
+    sourceBadge: String? = nil
   ) {
     self.item = item
     self.displayText = displayText
     self.insertText = insertText
     self.isOTP = isOTP
     self.otpLabel = otpLabel
+    self.sourceBadge = sourceBadge
   }
 
   /// Creates a banner payload from a `ClipboardItem` and optional `OTPExtractionResult`.
   public static func make(
     from item: ClipboardItem,
     otpResult: OTPExtractionResult? = nil,
-    maxPreviewLength: Int = 42
+    maxPreviewLength: Int = 42,
+    sourceBadge: String? = nil
   ) -> PasteBannerPayload {
     if item.isOTP, let code = item.otpCode, !code.isEmpty {
       let label = otpResult?.label ?? "验证码"
@@ -50,7 +55,8 @@ public struct PasteBannerPayload: Equatable, Sendable {
         displayText: "\(label): \(code)",
         insertText: code,
         isOTP: true,
-        otpLabel: label
+        otpLabel: label,
+        sourceBadge: sourceBadge
       )
     }
 
@@ -60,7 +66,8 @@ public struct PasteBannerPayload: Equatable, Sendable {
       displayText: preview,
       insertText: item.text,
       isOTP: false,
-      otpLabel: nil
+      otpLabel: nil,
+      sourceBadge: sourceBadge
     )
   }
 

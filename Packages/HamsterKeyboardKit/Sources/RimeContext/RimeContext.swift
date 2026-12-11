@@ -44,7 +44,7 @@ public class RimeContext {
   /// 上次使用输入方案
   public lazy var latestSchema: RimeSchema? = UserDefaults.hamster.latestSchema {
     didSet {
-      UserDefaults.hamster.currentSchema = currentSchema
+      UserDefaults.hamster.latestSchema = latestSchema
     }
   }
 

@@ -12,6 +12,9 @@ public protocol SmartInputSettingsDelegate: AnyObject {
   func smartInputAvailableBundledSkins() -> [String]
   func smartInputOctagramModelStatusSummary() -> String
   func smartInputSettings(_ controller: UIViewController, didRequestManageOctagramModel sender: UIViewController)
+  func smartInputUserHabitStatusSummary() -> String
+  func smartInputSettings(_ controller: UIViewController, didRequestManageUserHabits sender: UIViewController)
+  func smartInputSettings(_ controller: UIViewController, didRequestImportExportHabits sender: UIViewController)
 }
 
 public extension SmartInputSettingsDelegate {
@@ -30,6 +33,11 @@ public extension SmartInputSettingsDelegate {
     "未下载"
   }
   func smartInputSettings(_ controller: UIViewController, didRequestManageOctagramModel sender: UIViewController) {}
+  func smartInputUserHabitStatusSummary() -> String {
+    "0 条"
+  }
+  func smartInputSettings(_ controller: UIViewController, didRequestManageUserHabits sender: UIViewController) {}
+  func smartInputSettings(_ controller: UIViewController, didRequestImportExportHabits sender: UIViewController) {}
 }
 
 /// Default file helper for importing and deleting `.cskin` archives in the resolved App Group skins directory.
@@ -168,8 +176,8 @@ public final class SmartInputSettingsViewController: UITableViewController {
     case .preset: return 1
     case .skinEngine: return 3
     case .keyboardHeight: return 1
-    case .prediction: return 6
-    case .clipboardAndPhrases: return 6
+    case .prediction: return 9
+    case .clipboardAndPhrases: return 7
     case .toolbar: return 1
     case .diagnostics: return 3
     }
@@ -182,7 +190,10 @@ public final class SmartInputSettingsViewController: UITableViewController {
     case .skinEngine: return "CSkin 皮肤引擎"
     case .keyboardHeight: return "键盘高度"
     case .prediction: return "智能联想与内嵌候选"
-    case .clipboardAndPhrases: return "剪贴板与常用语（离线本机）"
+    case .clipboardAndPhrases:
+      return settings.enableCloudClipboardSync
+        ? "剪贴板与常用语（本机 + E2EE 云同步）"
+        : "剪贴板与常用语（离线本机）"
     case .toolbar: return "增强工具栏"
     case .diagnostics: return "隐私与共享容器"
     }
@@ -197,8 +208,14 @@ public final class SmartInputSettingsViewController: UITableViewController {
       return "默认启用内置 iOS26-T9 皮肤；关闭后可一键切回原有仓输入法外观，也支持导入任意 .cskin (Schema v2) 皮肤。"
     case .prediction:
       return "上屏后自动联想常用后续词，结合 Rime Octagram 语法模型提升整句输入体验。"
+    case .clipboardAndPhrases:
+      return settings.enableCloudClipboardSync
+        ? "已启用多端云剪贴板端到端加密同步（AES-256-GCM），明文仅在您的设备本地加解密。"
+        : "剪贴板与常用语默认仅保存在本机，可按需开启 E2EE 多端云剪贴板同步。"
     case .diagnostics:
-      return "所有剪贴板记录、验证码与常用语仅保存于本机，不进行任何云端同步或网络上传。"
+      return settings.enableCloudClipboardSync
+        ? "本地记录保存于 App Group 共享容器；云剪贴板仅将端到端加密密文上传至您自建的同步服务器。"
+        : "所有剪贴板记录、验证码与常用语仅保存于本机，不进行任何云端同步或网络上传。"
     default:
       return nil
     }
@@ -261,18 +278,31 @@ public final class SmartInputSettingsViewController: UITableViewController {
       case 1:
         return makePredictionCountCell()
       case 2:
+        return makeWholeWordThresholdCell()
+      case 3:
         return makeSwitchCell(
           title: "整句语法预测 (Octagram)",
           isOn: settings.enableSentenceGrammarPrediction,
           tag: .enableSentenceGrammar
         )
-      case 3:
+      case 4:
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
         cell.textLabel?.text = "整句语法模型管理 (.gram)"
         cell.detailTextLabel?.text = delegate?.smartInputOctagramModelStatusSummary() ?? "未下载"
         cell.accessoryType = .disclosureIndicator
         return cell
-      case 4:
+      case 5:
+        let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+        cell.textLabel?.text = "个人习惯词库管理"
+        cell.detailTextLabel?.text = delegate?.smartInputUserHabitStatusSummary() ?? "0 条"
+        cell.accessoryType = .disclosureIndicator
+        return cell
+      case 6:
+        let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+        cell.textLabel?.text = "习惯与常用语导入 / 导出"
+        cell.accessoryType = .disclosureIndicator
+        return cell
+      case 7:
         return makeSwitchCell(
           title: "内嵌预编辑显示首选词",
           isOn: settings.inlinePreeditShowFirstCandidate,
@@ -282,7 +312,8 @@ public final class SmartInputSettingsViewController: UITableViewController {
         return makeSwitchCell(
           title: "候选栏隐藏首选词",
           isOn: settings.hideFirstCandidateInBar,
-          tag: .hideFirstCandidateInBar
+          tag: .hideFirstCandidateInBar,
+          isEnabled: settings.inlinePreeditShowFirstCandidate
         )
       }
 
@@ -319,11 +350,17 @@ public final class SmartInputSettingsViewController: UITableViewController {
         cell.detailTextLabel?.text = "\(count) 条"
         cell.accessoryType = .disclosureIndicator
         return cell
-      default:
+      case 5:
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
         cell.textLabel?.text = "管理常用语"
         let count = (try? phraseStore?.count()) ?? 0
         cell.detailTextLabel?.text = "\(count) 条"
+        cell.accessoryType = .disclosureIndicator
+        return cell
+      default:
+        let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+        cell.textLabel?.text = "多端云剪贴板同步 (E2EE)"
+        cell.detailTextLabel?.text = settings.enableCloudClipboardSync ? "已开启" : "未开启"
         cell.accessoryType = .disclosureIndicator
         return cell
       }
@@ -391,8 +428,15 @@ public final class SmartInputSettingsViewController: UITableViewController {
       navigationController?.pushViewController(vc, animated: true)
 
     case .prediction:
-      if indexPath.row == 3 {
+      switch indexPath.row {
+      case 4:
         delegate?.smartInputSettings(self, didRequestManageOctagramModel: self)
+      case 5:
+        delegate?.smartInputSettings(self, didRequestManageUserHabits: self)
+      case 6:
+        delegate?.smartInputSettings(self, didRequestImportExportHabits: self)
+      default:
+        break
       }
 
     case .clipboardAndPhrases:
@@ -404,6 +448,13 @@ public final class SmartInputSettingsViewController: UITableViewController {
         navigationController?.pushViewController(vc, animated: true)
       case 5:
         let vc = SmartInputCommonPhrasesViewController(store: phraseStore)
+        navigationController?.pushViewController(vc, animated: true)
+      case 6:
+        let vc = SmartInputClipboardSyncViewController(
+          settingsStore: settingsStore,
+          clipboardStore: clipboardStore,
+          delegate: delegate
+        )
         navigationController?.pushViewController(vc, animated: true)
       default:
         break
@@ -422,12 +473,19 @@ public final class SmartInputSettingsViewController: UITableViewController {
 
   // MARK: - Cell Builders
 
-  private func makeSwitchCell(title: String, isOn: Bool, tag: ToggleTag) -> UITableViewCell {
+  private func makeSwitchCell(
+    title: String,
+    isOn: Bool,
+    tag: ToggleTag,
+    isEnabled: Bool = true
+  ) -> UITableViewCell {
     let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
     cell.selectionStyle = .none
     cell.textLabel?.text = title
+    cell.textLabel?.textColor = isEnabled ? .label : .secondaryLabel
     let toggle = UISwitch()
     toggle.isOn = isOn
+    toggle.isEnabled = isEnabled
     toggle.tag = tag.rawValue
     toggle.addTarget(self, action: #selector(handleSwitchChanged(_:)), for: .valueChanged)
     cell.accessoryView = toggle
@@ -444,6 +502,20 @@ public final class SmartInputSettingsViewController: UITableViewController {
     stepper.stepValue = 1
     stepper.value = Double(settings.predictionMaxCandidates)
     stepper.addTarget(self, action: #selector(handlePredictionStepperChanged(_:)), for: .valueChanged)
+    cell.accessoryView = stepper
+    return cell
+  }
+
+  private func makeWholeWordThresholdCell() -> UITableViewCell {
+    let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+    cell.selectionStyle = .none
+    cell.textLabel?.text = "整词切分高优阈值（>\(settings.wholeWordPromotionThreshold - 1) 次）"
+    let stepper = UIStepper()
+    stepper.minimumValue = Double(SmartInputSettings.wholeWordPromotionThresholdRange.lowerBound)
+    stepper.maximumValue = Double(SmartInputSettings.wholeWordPromotionThresholdRange.upperBound)
+    stepper.stepValue = 1
+    stepper.value = Double(settings.wholeWordPromotionThreshold)
+    stepper.addTarget(self, action: #selector(handleWholeWordThresholdStepperChanged(_:)), for: .valueChanged)
     cell.accessoryView = stepper
     return cell
   }
@@ -521,12 +593,22 @@ public final class SmartInputSettingsViewController: UITableViewController {
       case .enableOTPExtraction: s.enableOTPExtraction = value
       }
     }
+    if tag == .inlinePreeditShowFirst {
+      tableView.reloadSections(IndexSet(integer: Section.prediction.rawValue), with: .none)
+    }
   }
 
   @objc private func handlePredictionStepperChanged(_ sender: UIStepper) {
     let count = Int(sender.value.rounded())
     mutateSettings { $0.predictionMaxCandidates = count }
     let indexPath = IndexPath(row: 1, section: Section.prediction.rawValue)
+    tableView.reloadRows(at: [indexPath], with: .none)
+  }
+
+  @objc private func handleWholeWordThresholdStepperChanged(_ sender: UIStepper) {
+    let threshold = Int(sender.value.rounded())
+    mutateSettings { $0.wholeWordPromotionThreshold = threshold }
+    let indexPath = IndexPath(row: 2, section: Section.prediction.rawValue)
     tableView.reloadRows(at: [indexPath], with: .none)
   }
 

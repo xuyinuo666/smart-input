@@ -222,4 +222,215 @@ struct NextWordPredictorTests {
       _ = try NextWordPredictor(bundledDatabaseURL: missingURL)
     }
   }
+
+  @Test("Whole-word auto-split threshold = 4 (1..3 low fallback vs 4 #1 promotion for aaabbbb -> aaa -> bbbb)")
+  func wholeWordPromotionThresholdBehavior() throws {
+    let bundledURL = try bundledPredictSQLiteURL()
+    try withTempDirectory { tmpDir in
+      let userDBURL = tmpDir.appendingPathComponent("user_predict.sqlite")
+      let predictor = try NextWordPredictor(
+        bundledDatabaseURL: bundledURL,
+        userDatabaseURL: userDBURL,
+        wholeWordPromotionThreshold: 4
+      )
+      defer { predictor.close() }
+
+      let now = Date(timeIntervalSince1970: 1_750_000_000)
+
+      // Seed a competing direct user_predictions hit for "aaa" so ranking promotion is clearly observable.
+      predictor.recordCommit(previousContext: "aaa", committedWord: "competing", now: now)
+
+      // 1..3 occurrences of "aaabbbb" stay as low-weight .fallback below higher-ranked candidates.
+      for count in 1...3 {
+        predictor.recordWholePhrase("aaabbbb", now: now)
+        let hits = predictor.predict(afterContext: "aaa", limit: 8, now: now)
+        let bbbb = try #require(hits.first(where: { $0.text == "bbbb" }), "Expected 'bbbb' fallback at count \(count)")
+        #expect(bbbb.source == .fallback)
+        #expect(bbbb.matchedContext == "aaa")
+        #expect(hits.first?.text == "competing", "Expected 'bbbb' to stay below 'competing' at count \(count), got \(hits.map(\.text))")
+      }
+
+      // 4th occurrence crosses threshold = 4 -> promotes to #1 as .userAdapted.
+      predictor.recordWholePhrase("aaabbbb", now: now)
+      let promotedHits = predictor.predict(afterContext: "aaa", limit: 8, now: now)
+      #expect(promotedHits.first?.text == "bbbb", "Expected 'bbbb' promoted to #1 at count 4, got \(promotedHits.map(\.text))")
+      #expect(promotedHits.first?.source == .userAdapted)
+
+      // Trailing space disables whole-word split matching ("aaa " must not suggest "bbbb" as prefix split).
+      let afterSpace = predictor.predict(afterContext: "aaa ", limit: 8, now: now)
+      #expect(!afterSpace.contains(where: { $0.text == "bbbb" }))
+
+      // Lowering threshold dynamically to 2 promotes a 2-count phrase immediately.
+      predictor.wholeWordPromotionThreshold = 2
+      predictor.recordWholePhrase("xyz1234", now: now)
+      predictor.recordWholePhrase("xyz1234", now: now)
+      let loweredHits = predictor.predict(afterContext: "xyz", limit: 8, now: now)
+      #expect(loweredHits.first?.text == "1234")
+      #expect(loweredHits.first?.source == .userAdapted)
+    }
+  }
+
+  @Test("Mixed CJK/English/digit contexts and 4-char CJK context recording")
+  func mixedScriptAndFourCharCJKContexts() throws {
+    let bundledURL = try bundledPredictSQLiteURL()
+    try withTempDirectory { tmpDir in
+      let userDBURL = tmpDir.appendingPathComponent("user_predict.sqlite")
+      let predictor = try NextWordPredictor(
+        bundledDatabaseURL: bundledURL,
+        userDatabaseURL: userDBURL
+      )
+      defer { predictor.close() }
+
+      let now = Date(timeIntervalSince1970: 1_750_000_000)
+
+      // Mixed ASCII/digit -> CJK
+      predictor.recordCommit(previousContext: "ChatGPT", committedWord: "会员", now: now)
+      let gptHits = predictor.predict(afterContext: "ChatGPT", limit: 6, now: now)
+      #expect(gptHits.first?.text == "会员")
+      #expect(gptHits.first?.source == .userAdapted)
+
+      // Case-insensitive ASCII fallback ("ios26" matches "iOS26")
+      predictor.recordCommit(previousContext: "iOS26", committedWord: "系统", now: now)
+      let iosHits = predictor.predict(afterContext: "ios26", limit: 6, now: now)
+      #expect(iosHits.first?.text == "系统")
+      #expect(iosHits.first?.source == .userAdapted)
+
+      // ASCII word followed by space still predicts next English word
+      predictor.recordCommit(previousContext: "Hello", committedWord: "world", now: now)
+      let helloHits = predictor.predict(afterContext: "Hello ", limit: 6, now: now)
+      #expect(helloHits.first?.text == "world")
+      #expect(helloHits.first?.source == .userAdapted)
+
+      // 4-char CJK context recording ("今天天气" -> "真好")
+      predictor.recordCommit(previousContext: "今天天气", committedWord: "真好", now: now)
+      let cjk4Hits = predictor.predict(afterContext: "今天天气", limit: 6, now: now)
+      #expect(cjk4Hits.first?.text == "真好")
+      #expect(cjk4Hits.first?.source == .userAdapted)
+      #expect(cjk4Hits.first?.matchedContext == "今天天气")
+    }
+  }
+
+  @Test("OTP and bank-card numeric sequences are filtered from habit learning")
+  func otpAndCardDigitFiltering() throws {
+    let bundledURL = try bundledPredictSQLiteURL()
+    try withTempDirectory { tmpDir in
+      let userDBURL = tmpDir.appendingPathComponent("user_predict.sqlite")
+      let predictor = try NextWordPredictor(
+        bundledDatabaseURL: bundledURL,
+        userDatabaseURL: userDBURL
+      )
+      defer { predictor.close() }
+
+      let now = Date(timeIntervalSince1970: 1_750_000_000)
+
+      #expect(!NextWordPredictor.isValidLearnedTerm("1234"))
+      #expect(!NextWordPredictor.isValidLearnedTerm("482910"))
+      #expect(!NextWordPredictor.isValidLearnedTerm("6222021234567890"))
+      #expect(!NextWordPredictor.isValidLearnedTerm("___"))
+      #expect(!NextWordPredictor.isValidLearnedTerm("abc-"))
+      #expect(NextWordPredictor.isValidLearnedTerm("iOS26"))
+      #expect(NextWordPredictor.isValidLearnedTerm("123"))
+
+      predictor.recordCommit(previousContext: "验证码", committedWord: "482910", now: now)
+      predictor.recordCommit(previousContext: "卡号", committedWord: "6222021234567890", now: now)
+      predictor.recordWholePhrase("123456", now: now)
+      #expect(predictor.userHistoryCount() == 0)
+    }
+  }
+
+  @Test("Single-candidate forget via deletePredictionCandidate removes both habit and lexicon entries")
+  func deletePredictionCandidateForgetsEntries() throws {
+    let bundledURL = try bundledPredictSQLiteURL()
+    try withTempDirectory { tmpDir in
+      let userDBURL = tmpDir.appendingPathComponent("user_predict.sqlite")
+      let predictor = try NextWordPredictor(
+        bundledDatabaseURL: bundledURL,
+        userDatabaseURL: userDBURL,
+        wholeWordPromotionThreshold: 4
+      )
+      defer { predictor.close() }
+
+      let now = Date(timeIntervalSince1970: 1_750_000_000)
+
+      // 1. Context habit: "我想" -> "喝奶茶"
+      predictor.recordCommit(previousContext: "我想", committedWord: "喝奶茶", now: now)
+      #expect(predictor.predict(afterContext: "我想", limit: 8, now: now).first?.text == "喝奶茶")
+
+      try predictor.deletePredictionCandidate(candidateText: "喝奶茶", afterContext: "我想")
+      let afterHabitDelete = predictor.predict(afterContext: "我想", limit: 8, now: now).map(\.text)
+      #expect(!afterHabitDelete.contains("喝奶茶"))
+
+      // 2. Whole-word lexicon completion: "aaabbbb" -> "aaa" -> "bbbb"
+      for _ in 0..<4 {
+        predictor.recordWholePhrase("aaabbbb", now: now)
+      }
+      #expect(predictor.predict(afterContext: "aaa", limit: 8, now: now).first?.text == "bbbb")
+
+      try predictor.deletePredictionCandidate(candidateText: "bbbb", afterContext: "aaa")
+      let afterLexDelete = predictor.predict(afterContext: "aaa", limit: 8, now: now).map(\.text)
+      #expect(!afterLexDelete.contains("bbbb"))
+    }
+  }
+
+  @Test("UserHabitStore CRUD, search, merge/replace import, and clearAll")
+  func userHabitStoreCRUDAndImport() throws {
+    try withTempDirectory { tmpDir in
+      let dbURL = tmpDir.appendingPathComponent(UserHabitStore.defaultFilename)
+      let store = try UserHabitStore(databaseURL: dbURL)
+      defer { store.close() }
+
+      let ts: Int64 = 1_750_000_000
+      try store.upsertHabit(context: "我想", candidate: "喝奶茶", freq: 4, lastUsed: ts, merge: false)
+      try store.upsertHabit(context: "你好", candidate: "世界", freq: 2, lastUsed: ts, merge: false)
+      try store.upsertLexicon(term: "aaabbbb", freq: 4, lastUsed: ts, merge: false)
+      try store.upsertLexicon(term: "SmartInput", freq: 5, lastUsed: ts, merge: false)
+
+      let counts1 = try store.counts()
+      #expect(counts1.habits == 2)
+      #expect(counts1.lexicon == 2)
+
+      let filteredHabits = try store.fetchHabits(searchQuery: "奶茶")
+      #expect(filteredHabits.count == 1)
+      #expect(filteredHabits.first?.context == "我想")
+
+      let filteredLex = try store.fetchLexicon(searchQuery: "smart")
+      #expect(filteredLex.count == 1)
+      #expect(filteredLex.first?.term == "SmartInput")
+
+      // Merge import accumulates frequencies
+      try store.importRecords(
+        habits: [UserHabitRecord(context: "我想", candidate: "喝奶茶", freq: 3, lastUsed: ts + 10)],
+        lexicon: [UserLexiconRecord(term: "aaabbbb", freq: 2, lastUsed: ts + 10)],
+        replaceExisting: false
+      )
+      let mergedHabit = try #require(try store.fetchHabits(searchQuery: "喝奶茶").first)
+      #expect(mergedHabit.freq == 7)
+      let mergedLex = try #require(try store.fetchLexicon(searchQuery: "aaabbbb").first)
+      #expect(mergedLex.freq == 6)
+
+      // Single deletes
+      try store.deleteHabit(context: "你好", candidate: "世界")
+      try store.deleteLexicon(term: "SmartInput")
+      let counts2 = try store.counts()
+      #expect(counts2.habits == 1)
+      #expect(counts2.lexicon == 1)
+
+      // Replace import clears old entries
+      try store.importRecords(
+        habits: [UserHabitRecord(context: "今天", candidate: "开心", freq: 4, lastUsed: ts + 20)],
+        lexicon: [UserLexiconRecord(term: "Swift6", freq: 4, lastUsed: ts + 20)],
+        replaceExisting: true
+      )
+      let counts3 = try store.counts()
+      #expect(counts3.habits == 1)
+      #expect(counts3.lexicon == 1)
+      #expect(try store.fetchHabits().first?.candidate == "开心")
+      #expect(try store.fetchLexicon().first?.term == "Swift6")
+
+      try store.clearAll()
+      let counts4 = try store.counts()
+      #expect(counts4.habits == 0)
+      #expect(counts4.lexicon == 0)
+    }
+  }
 }

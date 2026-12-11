@@ -318,9 +318,27 @@ public final class CSkinCandidateBarView: UIView, UICollectionViewDataSource, UI
     contextMenuConfigurationForItemAt indexPath: IndexPath,
     point: CGPoint
   ) -> UIContextMenuConfiguration? {
-    guard !contextMenuItems.isEmpty, indexPath.item < visibleCandidates.count else { return nil }
+    guard indexPath.item < visibleCandidates.count else { return nil }
     let item = visibleCandidates[indexPath.item]
-    guard !item.isPrediction else { return nil }
+    if item.isPrediction {
+      return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+        let forgetAction = UIAction(
+          title: "遗忘联想词",
+          image: UIImage(systemName: "trash"),
+          attributes: .destructive
+        ) { _ in
+          self?.onInvokeContextMenu?(.sendKeys("Shift+Delete"), item)
+        }
+        let copyAction = UIAction(
+          title: "复制候选",
+          image: UIImage(systemName: "doc.on.doc")
+        ) { _ in
+          self?.onInvokeContextMenu?(.shortcut(.copy), item)
+        }
+        return UIMenu(title: item.text, children: [forgetAction, copyAction])
+      }
+    }
+    guard !contextMenuItems.isEmpty else { return nil }
     let menuSpecs = contextMenuItems
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
       let actions = menuSpecs.map { spec in

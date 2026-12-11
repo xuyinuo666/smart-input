@@ -38,6 +38,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISceneDelegate {
         }
         return
       }
+      if ext == "json" || ext == "txt" || ext == "smartinput" {
+        Task {
+          HamsterAppDependencyContainer.shared.mainViewModel.navigation(.smartInput)
+          await SmartInputSettingsBridge.importExternalTransferFile(at: url)
+        }
+        return
+      }
       if ext == "zip" {
         Task {
           HamsterAppDependencyContainer.shared.mainViewModel.navigationToInputSchema()
@@ -88,6 +95,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISceneDelegate {
         Task {
           HamsterAppDependencyContainer.shared.mainViewModel.navigation(.smartInput)
           await SmartInputSettingsBridge.importExternalCSkinFile(at: url)
+        }
+        return
+      }
+      if ext == "json" || ext == "txt" || ext == "smartinput" {
+        Task {
+          HamsterAppDependencyContainer.shared.mainViewModel.navigation(.smartInput)
+          await SmartInputSettingsBridge.importExternalTransferFile(at: url)
         }
         return
       }

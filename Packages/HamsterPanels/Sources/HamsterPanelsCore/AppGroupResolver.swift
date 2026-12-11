@@ -60,9 +60,17 @@ public final class AppGroupResolver: @unchecked Sendable {
 
   private let lock = NSLock()
   private var cachedResolution: AppGroupResolution?
+  private var cachedVerifiedDefaults: UserDefaults?
+  private var cachedUsingFallbackDefaults: Bool = false
   private let bundle: Bundle
   private let extraFallbacks: [String]
   private let fileManager: FileManager
+
+  public var isUsingFallbackUserDefaults: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return cachedUsingFallbackDefaults
+  }
 
   public init(
     bundle: Bundle = .main,
@@ -99,18 +107,53 @@ public final class AppGroupResolver: @unchecked Sendable {
   public func invalidateCache() {
     lock.lock()
     cachedResolution = nil
+    cachedVerifiedDefaults = nil
+    cachedUsingFallbackDefaults = false
     lock.unlock()
   }
 
-  /// Returns the App Group `UserDefaults` when available, or `.standard` on local fallback (never force-unwraps).
+  /// Returns the App Group `UserDefaults` when available and verified writable via `cfprefsd` probe,
+  /// or `.standard` on local fallback (never force-unwraps or silently drops writes).
   public func sharedUserDefaults() -> UserDefaults {
+    lock.lock()
+    if let verified = cachedVerifiedDefaults {
+      lock.unlock()
+      return verified
+    }
+    lock.unlock()
+
     let resolution = resolveContainer()
+    var resolvedDefaults: UserDefaults = .standard
+    var usingFallback = true
+
     if resolution.isSharedAppGroup,
        let groupID = resolution.groupIdentifier,
-       let suiteDefaults = UserDefaults(suiteName: groupID) {
-      return suiteDefaults
+       let suiteDefaults = UserDefaults(suiteName: groupID),
+       Self.verifyUserDefaultsWritable(suiteDefaults)
+    {
+      resolvedDefaults = suiteDefaults
+      usingFallback = false
     }
-    return .standard
+
+    lock.lock()
+    if let verified = cachedVerifiedDefaults {
+      lock.unlock()
+      return verified
+    }
+    cachedVerifiedDefaults = resolvedDefaults
+    cachedUsingFallbackDefaults = usingFallback
+    lock.unlock()
+    return resolvedDefaults
+  }
+
+  /// Performs a roundtrip write-read probe to detect when `cfprefsd` silently rejects App Group suite writes.
+  public static func verifyUserDefaultsWritable(_ userDefaults: UserDefaults) -> Bool {
+    let probeKey = "smartinput.cfprefsd.writeProbe.\(UUID().uuidString)"
+    let token = UUID().uuidString
+    userDefaults.set(token, forKey: probeKey)
+    let echoed = userDefaults.string(forKey: probeKey)
+    userDefaults.removeObject(forKey: probeKey)
+    return echoed == token
   }
 
   /// Returns `<container>/SmartInput/` and ensures the directory exists.
@@ -335,6 +378,9 @@ public final class AppGroupResolver: @unchecked Sendable {
   private static func ensureWritableDirectory(_ url: URL, fileManager: FileManager) -> Bool {
     do {
       try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
+      let probeURL = url.appendingPathComponent(".smartinput_probe_\(UUID().uuidString)", isDirectory: false)
+      try Data("1".utf8).write(to: probeURL, options: .atomic)
+      try? fileManager.removeItem(at: probeURL)
       return true
     } catch {
       return false

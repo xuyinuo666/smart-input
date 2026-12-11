@@ -60,6 +60,50 @@ public struct PredictionDatabaseMetadata: Equatable, Hashable, Sendable {
   }
 }
 
+/// A learned `(context -> candidate)` next-word habit stored in `user_predict.sqlite`.
+public struct UserHabitRecord: Equatable, Hashable, Codable, Sendable {
+  public let context: String
+  public let candidate: String
+  public let freq: Int
+  public let lastUsed: Int64
+
+  public init(context: String, candidate: String, freq: Int, lastUsed: Int64) {
+    self.context = context
+    self.candidate = candidate
+    self.freq = freq
+    self.lastUsed = lastUsed
+  }
+}
+
+/// A learned whole word or mixed-script phrase stored in `user_predict.sqlite` (`user_lexicon`).
+public struct UserLexiconRecord: Equatable, Hashable, Codable, Sendable {
+  public let term: String
+  public let freq: Int
+  public let lastUsed: Int64
+
+  public init(term: String, freq: Int, lastUsed: Int64) {
+    self.term = term
+    self.freq = freq
+    self.lastUsed = lastUsed
+  }
+}
+
+/// Extracted mixed-script (CJK + English + digits + connectors) tail context before the cursor.
+public struct MixedContextInfo: Equatable, Sendable {
+  /// Contiguous token immediately before the cursor (`""` if cursor follows whitespace).
+  public let contiguousTail: String
+  /// Token immediately before the cursor after stripping trailing horizontal spaces.
+  public let strippedSpaceTail: String
+  /// `true` when at least one horizontal space sits between the tail token and the cursor.
+  public let hadTrailingSpace: Bool
+
+  public init(contiguousTail: String, strippedSpaceTail: String, hadTrailingSpace: Bool) {
+    self.contiguousTail = contiguousTail
+    self.strippedSpaceTail = strippedSpaceTail
+    self.hadTrailingSpace = hadTrailingSpace
+  }
+}
+
 /// Errors thrown by `NextWordPredictor` when opening or mutating SQLite stores.
 public enum PredictionError: Error, LocalizedError, Equatable, Sendable {
   case databaseNotFound(String)

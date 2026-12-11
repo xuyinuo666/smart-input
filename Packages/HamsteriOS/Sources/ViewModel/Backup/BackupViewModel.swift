@@ -7,6 +7,7 @@
 
 import Foundation
 import HamsterKeyboardKit
+import HamsterPanelsCore
 import OSLog
 import ProgressHUD
 import ZIPFoundation
@@ -81,6 +82,14 @@ public class BackupViewModel {
       try FileManager.copyDirectory(override: true, src: FileManager.tempSharedSupportDirectory, dst: FileManager.sandboxSharedSupportDirectory)
       try FileManager.copyDirectory(override: true, src: FileManager.tempUserDataDirectory, dst: FileManager.sandboxUserDataDirectory)
 
+      // 恢复 SmartInput 增强配置、输入习惯、常用语及导入皮肤
+      let tempSmartInputDir = FileManager.tempBackupDirectory.appendingPathComponent("SmartInput", isDirectory: true)
+      if FileManager.default.fileExists(atPath: tempSmartInputDir.path) {
+        let targetSmartInputDir = AppGroupResolver.shared.smartInputDirectoryURL()
+        try FileManager.copyDirectory(override: true, src: tempSmartInputDir, dst: targetSmartInputDir)
+        NotificationCenter.default.post(name: .smartInputSettingsDidChange, object: self)
+      }
+
       await ProgressHUD.success("恢复成功, 请重新部署。", delay: 1.5)
     } catch {
       Logger.statistics.error("App restore error: \(error.localizedDescription)")
@@ -90,12 +99,14 @@ public class BackupViewModel {
 
   /// 修改备份文件名称
   func renameBackupFile(at fileURL: URL, newFileName: String) async throws {
-    guard !newFileName.isEmpty else { return }
+    let trimmed = newFileName.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return }
 
     let newFileURL = fileURL.deletingLastPathComponent()
-      .appendingPathComponent(newFileName.hasSuffix(".zip") ? newFileName : newFileName + ".zip", isDirectory: false)
+      .appendingPathComponent(trimmed.hasSuffix(".zip") ? trimmed : trimmed + ".zip", isDirectory: false)
 
-    try? FileManager.default.moveItem(at: fileURL, to: newFileURL)
+    try FileManager.default.moveItem(at: fileURL, to: newFileURL)
+    loadBackupFiles()
   }
 
   /// 创建备份文件
@@ -106,6 +117,13 @@ public class BackupViewModel {
     // copy 当前输入方案
     try FileManager.copyDirectory(override: true, src: FileManager.sandboxSharedSupportDirectory, dst: FileManager.tempSharedSupportDirectory)
     try FileManager.copyDirectory(override: true, src: FileManager.sandboxUserDataDirectory, dst: FileManager.tempUserDataDirectory)
+
+    // 备份 SmartInput 增强配置、输入习惯、常用语及导入皮肤
+    let smartInputDir = AppGroupResolver.shared.smartInputDirectoryURL()
+    if FileManager.default.fileExists(atPath: smartInputDir.path) {
+      let tempSmartInputDir = FileManager.tempBackupDirectory.appendingPathComponent("SmartInput", isDirectory: true)
+      try FileManager.copyDirectory(override: true, src: smartInputDir, dst: tempSmartInputDir)
+    }
 
     // 读取 UI 操作产生的配置，并保存至备份文件夹
     if let appConfig = try? HamsterConfigurationRepositories.shared.loadAppConfigurationFromUserDefaults() {

@@ -86,6 +86,8 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
   public var inlinePreeditShowFirstCandidate: Bool
   /// Hides the first candidate chip in the candidate bar (commonly paired with inline preedit).
   public var hideFirstCandidateInBar: Bool
+  /// Minimum frequency count (`> 3`, default `4`) before auto-split whole-word habits promote to top priority.
+  public var wholeWordPromotionThreshold: Int
 
   // MARK: - Clipboard, Paste Banner & OTP
 
@@ -97,6 +99,25 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
   public var enableOTPExtraction: Bool
   /// Maximum unpinned clipboard history capacity retained in local SQLite storage.
   public var clipboardMaxHistory: Int
+
+  // MARK: - Cloud Clipboard Sync (E2EE)
+
+  /// Enables multi-device E2EE cloud clipboard sync via a user-configured server URL.
+  public var enableCloudClipboardSync: Bool
+  /// Base HTTP/HTTPS server URL (never hardcoded; configured by user).
+  public var cloudClipboardServerURL: String
+  /// Bearer auth token for the clipboard sync server.
+  public var cloudClipboardAuthToken: String
+  /// End-to-end encryption passphrase used to derive the AES-256-GCM key.
+  public var cloudClipboardSecretKey: String
+  /// Friendly device name reported to other synced devices.
+  public var cloudClipboardDeviceName: String
+  /// Automatically pulls latest remote clipboard items when the keyboard opens.
+  public var cloudClipboardAutoPull: Bool
+  /// Automatically encrypts and pushes new local clipboard items when the keyboard opens.
+  public var cloudClipboardAutoPush: Bool
+  /// Allows connecting to HTTPS IP endpoints using self-signed TLS certificates.
+  public var cloudClipboardTrustSelfSignedTLS: Bool
 
   // MARK: - Enhanced Toolbar
 
@@ -116,6 +137,7 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
   public static let portraitOffsetRange: ClosedRange<Double> = -60...120
   public static let landscapeOffsetRange: ClosedRange<Double> = -40...80
   public static let predictionMaxCandidatesRange: ClosedRange<Int> = 1...20
+  public static let wholeWordPromotionThresholdRange: ClosedRange<Int> = 2...10
   public static let clipboardMaxHistoryRange: ClosedRange<Int> = 10...500
   public static let toolbarIconPointSizeRange: ClosedRange<Double> = 12...28
   public static let toolbarTopStripHeightOffsetRange: ClosedRange<Double> = -32...30
@@ -132,10 +154,19 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
     enableSentenceGrammarPrediction: Bool = true,
     inlinePreeditShowFirstCandidate: Bool = true,
     hideFirstCandidateInBar: Bool = true,
+    wholeWordPromotionThreshold: Int = 4,
     enableClipboardMonitor: Bool = true,
     enablePasteBanner: Bool = true,
     enableOTPExtraction: Bool = true,
     clipboardMaxHistory: Int = 100,
+    enableCloudClipboardSync: Bool = false,
+    cloudClipboardServerURL: String = "",
+    cloudClipboardAuthToken: String = "",
+    cloudClipboardSecretKey: String = "",
+    cloudClipboardDeviceName: String = "",
+    cloudClipboardAutoPull: Bool = true,
+    cloudClipboardAutoPush: Bool = true,
+    cloudClipboardTrustSelfSignedTLS: Bool = false,
     enhancedToolbarItems: [EnhancedToolbarAction] = EnhancedToolbarAction.defaultItems,
     toolbarLeftAction: EnhancedToolbarAction = .menu,
     toolbarRightAction: EnhancedToolbarAction = .dismiss,
@@ -153,10 +184,19 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
     self.enableSentenceGrammarPrediction = enableSentenceGrammarPrediction
     self.inlinePreeditShowFirstCandidate = inlinePreeditShowFirstCandidate
     self.hideFirstCandidateInBar = hideFirstCandidateInBar
+    self.wholeWordPromotionThreshold = Self.clamp(wholeWordPromotionThreshold, to: Self.wholeWordPromotionThresholdRange)
     self.enableClipboardMonitor = enableClipboardMonitor
     self.enablePasteBanner = enablePasteBanner
     self.enableOTPExtraction = enableOTPExtraction
     self.clipboardMaxHistory = Self.clamp(clipboardMaxHistory, to: Self.clipboardMaxHistoryRange)
+    self.enableCloudClipboardSync = enableCloudClipboardSync
+    self.cloudClipboardServerURL = cloudClipboardServerURL.trimmingCharacters(in: .whitespacesAndNewlines)
+    self.cloudClipboardAuthToken = cloudClipboardAuthToken.trimmingCharacters(in: .whitespacesAndNewlines)
+    self.cloudClipboardSecretKey = cloudClipboardSecretKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    self.cloudClipboardDeviceName = cloudClipboardDeviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+    self.cloudClipboardAutoPull = cloudClipboardAutoPull
+    self.cloudClipboardAutoPush = cloudClipboardAutoPush
+    self.cloudClipboardTrustSelfSignedTLS = cloudClipboardTrustSelfSignedTLS
     self.enhancedToolbarItems = enhancedToolbarItems
     self.toolbarLeftAction = toolbarLeftAction
     self.toolbarRightAction = toolbarRightAction
@@ -179,10 +219,19 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
       enableSentenceGrammarPrediction: try c.decodeIfPresent(Bool.self, forKey: .enableSentenceGrammarPrediction) ?? defaults.enableSentenceGrammarPrediction,
       inlinePreeditShowFirstCandidate: try c.decodeIfPresent(Bool.self, forKey: .inlinePreeditShowFirstCandidate) ?? defaults.inlinePreeditShowFirstCandidate,
       hideFirstCandidateInBar: try c.decodeIfPresent(Bool.self, forKey: .hideFirstCandidateInBar) ?? defaults.hideFirstCandidateInBar,
+      wholeWordPromotionThreshold: try c.decodeIfPresent(Int.self, forKey: .wholeWordPromotionThreshold) ?? defaults.wholeWordPromotionThreshold,
       enableClipboardMonitor: try c.decodeIfPresent(Bool.self, forKey: .enableClipboardMonitor) ?? defaults.enableClipboardMonitor,
       enablePasteBanner: try c.decodeIfPresent(Bool.self, forKey: .enablePasteBanner) ?? defaults.enablePasteBanner,
       enableOTPExtraction: try c.decodeIfPresent(Bool.self, forKey: .enableOTPExtraction) ?? defaults.enableOTPExtraction,
       clipboardMaxHistory: try c.decodeIfPresent(Int.self, forKey: .clipboardMaxHistory) ?? defaults.clipboardMaxHistory,
+      enableCloudClipboardSync: try c.decodeIfPresent(Bool.self, forKey: .enableCloudClipboardSync) ?? defaults.enableCloudClipboardSync,
+      cloudClipboardServerURL: try c.decodeIfPresent(String.self, forKey: .cloudClipboardServerURL) ?? defaults.cloudClipboardServerURL,
+      cloudClipboardAuthToken: try c.decodeIfPresent(String.self, forKey: .cloudClipboardAuthToken) ?? defaults.cloudClipboardAuthToken,
+      cloudClipboardSecretKey: try c.decodeIfPresent(String.self, forKey: .cloudClipboardSecretKey) ?? defaults.cloudClipboardSecretKey,
+      cloudClipboardDeviceName: try c.decodeIfPresent(String.self, forKey: .cloudClipboardDeviceName) ?? defaults.cloudClipboardDeviceName,
+      cloudClipboardAutoPull: try c.decodeIfPresent(Bool.self, forKey: .cloudClipboardAutoPull) ?? defaults.cloudClipboardAutoPull,
+      cloudClipboardAutoPush: try c.decodeIfPresent(Bool.self, forKey: .cloudClipboardAutoPush) ?? defaults.cloudClipboardAutoPush,
+      cloudClipboardTrustSelfSignedTLS: try c.decodeIfPresent(Bool.self, forKey: .cloudClipboardTrustSelfSignedTLS) ?? defaults.cloudClipboardTrustSelfSignedTLS,
       enhancedToolbarItems: try c.decodeIfPresent([EnhancedToolbarAction].self, forKey: .enhancedToolbarItems) ?? defaults.enhancedToolbarItems,
       toolbarLeftAction: try c.decodeIfPresent(EnhancedToolbarAction.self, forKey: .toolbarLeftAction) ?? defaults.toolbarLeftAction,
       toolbarRightAction: try c.decodeIfPresent(EnhancedToolbarAction.self, forKey: .toolbarRightAction) ?? defaults.toolbarRightAction,
@@ -233,10 +282,19 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
       enableSentenceGrammarPrediction: enableSentenceGrammarPrediction,
       inlinePreeditShowFirstCandidate: inlinePreeditShowFirstCandidate,
       hideFirstCandidateInBar: hideFirstCandidateInBar,
+      wholeWordPromotionThreshold: wholeWordPromotionThreshold,
       enableClipboardMonitor: enableClipboardMonitor,
       enablePasteBanner: enablePasteBanner,
       enableOTPExtraction: enableOTPExtraction,
       clipboardMaxHistory: clipboardMaxHistory,
+      enableCloudClipboardSync: enableCloudClipboardSync,
+      cloudClipboardServerURL: cloudClipboardServerURL,
+      cloudClipboardAuthToken: cloudClipboardAuthToken,
+      cloudClipboardSecretKey: cloudClipboardSecretKey,
+      cloudClipboardDeviceName: cloudClipboardDeviceName,
+      cloudClipboardAutoPull: cloudClipboardAutoPull,
+      cloudClipboardAutoPush: cloudClipboardAutoPush,
+      cloudClipboardTrustSelfSignedTLS: cloudClipboardTrustSelfSignedTLS,
       enhancedToolbarItems: enhancedToolbarItems,
       toolbarLeftAction: toolbarLeftAction,
       toolbarRightAction: toolbarRightAction,
@@ -255,7 +313,8 @@ public extension Notification.Name {
   static let smartInputSettingsDidChange = Notification.Name("smartinput.settings.didChange")
 }
 
-/// Persistence store for `SmartInputSettings` using separate `smartinput.*` keys in App Group `UserDefaults`.
+/// Persistence store for `SmartInputSettings` using separate `smartinput.*` keys in App Group `UserDefaults`
+/// paired with an atomic JSON mirror file inside the resolved shared container so `cfprefsd` never drops settings.
 public final class SmartInputSettingsStore: @unchecked Sendable {
   public enum Keys {
     public static let prefix = "smartinput."
@@ -270,10 +329,19 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
     public static let enableSentenceGrammarPrediction = "smartinput.enableSentenceGrammarPrediction"
     public static let inlinePreeditShowFirstCandidate = "smartinput.inlinePreeditShowFirstCandidate"
     public static let hideFirstCandidateInBar = "smartinput.hideFirstCandidateInBar"
+    public static let wholeWordPromotionThreshold = "smartinput.wholeWordPromotionThreshold"
     public static let enableClipboardMonitor = "smartinput.enableClipboardMonitor"
     public static let enablePasteBanner = "smartinput.enablePasteBanner"
     public static let enableOTPExtraction = "smartinput.enableOTPExtraction"
     public static let clipboardMaxHistory = "smartinput.clipboardMaxHistory"
+    public static let enableCloudClipboardSync = "smartinput.enableCloudClipboardSync"
+    public static let cloudClipboardServerURL = "smartinput.cloudClipboardServerURL"
+    public static let cloudClipboardAuthToken = "smartinput.cloudClipboardAuthToken"
+    public static let cloudClipboardSecretKey = "smartinput.cloudClipboardSecretKey"
+    public static let cloudClipboardDeviceName = "smartinput.cloudClipboardDeviceName"
+    public static let cloudClipboardAutoPull = "smartinput.cloudClipboardAutoPull"
+    public static let cloudClipboardAutoPush = "smartinput.cloudClipboardAutoPush"
+    public static let cloudClipboardTrustSelfSignedTLS = "smartinput.cloudClipboardTrustSelfSignedTLS"
     public static let enhancedToolbarItems = "smartinput.enhancedToolbarItems"
     public static let toolbarLeftAction = "smartinput.toolbarLeftAction"
     public static let toolbarRightAction = "smartinput.toolbarRightAction"
@@ -292,10 +360,19 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
       enableSentenceGrammarPrediction,
       inlinePreeditShowFirstCandidate,
       hideFirstCandidateInBar,
+      wholeWordPromotionThreshold,
       enableClipboardMonitor,
       enablePasteBanner,
       enableOTPExtraction,
       clipboardMaxHistory,
+      enableCloudClipboardSync,
+      cloudClipboardServerURL,
+      cloudClipboardAuthToken,
+      cloudClipboardSecretKey,
+      cloudClipboardDeviceName,
+      cloudClipboardAutoPull,
+      cloudClipboardAutoPush,
+      cloudClipboardTrustSelfSignedTLS,
       enhancedToolbarItems,
       toolbarLeftAction,
       toolbarRightAction,
@@ -304,19 +381,35 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
     ]
   }
 
-  public static let shared = SmartInputSettingsStore()
+  public static let shared = SmartInputSettingsStore(
+    userDefaults: AppGroupResolver.shared.sharedUserDefaults(),
+    mirrorFileURL: AppGroupResolver.shared.smartInputDirectoryURL().appendingPathComponent("settings.json", isDirectory: false)
+  )
 
   private let lock = NSLock()
   private let userDefaults: UserDefaults
+  private let mirrorFileURL: URL?
 
-  public init(userDefaults: UserDefaults = AppGroupResolver.shared.sharedUserDefaults()) {
+  public init(
+    userDefaults: UserDefaults = AppGroupResolver.shared.sharedUserDefaults(),
+    mirrorFileURL: URL? = nil
+  ) {
     self.userDefaults = userDefaults
+    self.mirrorFileURL = mirrorFileURL
   }
 
-  /// Loads current settings from `UserDefaults`, applying safe defaults for any unset keys.
+  /// Loads current settings from the shared JSON mirror (when available) or `UserDefaults`, applying safe defaults.
   public func load() -> SmartInputSettings {
     lock.lock()
     defer { lock.unlock() }
+
+    if let mirrorFileURL,
+       FileManager.default.fileExists(atPath: mirrorFileURL.path),
+       let data = try? Data(contentsOf: mirrorFileURL),
+       let decoded = try? JSONDecoder().decode(SmartInputSettings.self, from: data)
+    {
+      return decoded.clamped()
+    }
 
     let defaults = SmartInputSettings()
 
@@ -340,10 +433,25 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
       default: defaults.inlinePreeditShowFirstCandidate
     )
     let hideFirst = bool(forKey: Keys.hideFirstCandidateInBar, default: defaults.hideFirstCandidateInBar)
+    let wholeWordThreshold = int(
+      forKey: Keys.wholeWordPromotionThreshold,
+      default: defaults.wholeWordPromotionThreshold
+    )
     let clipboardMonitor = bool(forKey: Keys.enableClipboardMonitor, default: defaults.enableClipboardMonitor)
     let pasteBanner = bool(forKey: Keys.enablePasteBanner, default: defaults.enablePasteBanner)
     let otpExtraction = bool(forKey: Keys.enableOTPExtraction, default: defaults.enableOTPExtraction)
     let clipboardMax = int(forKey: Keys.clipboardMaxHistory, default: defaults.clipboardMaxHistory)
+    let cloudSync = bool(forKey: Keys.enableCloudClipboardSync, default: defaults.enableCloudClipboardSync)
+    let cloudServerURL = userDefaults.string(forKey: Keys.cloudClipboardServerURL) ?? defaults.cloudClipboardServerURL
+    let cloudAuthToken = userDefaults.string(forKey: Keys.cloudClipboardAuthToken) ?? defaults.cloudClipboardAuthToken
+    let cloudSecretKey = userDefaults.string(forKey: Keys.cloudClipboardSecretKey) ?? defaults.cloudClipboardSecretKey
+    let cloudDeviceName = userDefaults.string(forKey: Keys.cloudClipboardDeviceName) ?? defaults.cloudClipboardDeviceName
+    let cloudAutoPull = bool(forKey: Keys.cloudClipboardAutoPull, default: defaults.cloudClipboardAutoPull)
+    let cloudAutoPush = bool(forKey: Keys.cloudClipboardAutoPush, default: defaults.cloudClipboardAutoPush)
+    let cloudTrustSelfSigned = bool(
+      forKey: Keys.cloudClipboardTrustSelfSignedTLS,
+      default: defaults.cloudClipboardTrustSelfSignedTLS
+    )
 
     let toolbarItems: [EnhancedToolbarAction]
     if let rawItems = userDefaults.stringArray(forKey: Keys.enhancedToolbarItems) {
@@ -374,10 +482,19 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
       enableSentenceGrammarPrediction: sentenceGrammar,
       inlinePreeditShowFirstCandidate: inlineFirst,
       hideFirstCandidateInBar: hideFirst,
+      wholeWordPromotionThreshold: wholeWordThreshold,
       enableClipboardMonitor: clipboardMonitor,
       enablePasteBanner: pasteBanner,
       enableOTPExtraction: otpExtraction,
       clipboardMaxHistory: clipboardMax,
+      enableCloudClipboardSync: cloudSync,
+      cloudClipboardServerURL: cloudServerURL,
+      cloudClipboardAuthToken: cloudAuthToken,
+      cloudClipboardSecretKey: cloudSecretKey,
+      cloudClipboardDeviceName: cloudDeviceName,
+      cloudClipboardAutoPull: cloudAutoPull,
+      cloudClipboardAutoPush: cloudAutoPush,
+      cloudClipboardTrustSelfSignedTLS: cloudTrustSelfSigned,
       enhancedToolbarItems: toolbarItems,
       toolbarLeftAction: toolbarLeftAction,
       toolbarRightAction: toolbarRightAction,
@@ -386,7 +503,7 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
     )
   }
 
-  /// Persists all settings under `smartinput.*` keys and posts `.smartInputSettingsDidChange`.
+  /// Persists all settings under `smartinput.*` keys and atomic JSON mirror, then posts `.smartInputSettingsDidChange`.
   public func save(_ settings: SmartInputSettings) {
     let clean = settings.clamped()
 
@@ -402,15 +519,32 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
     userDefaults.set(clean.enableSentenceGrammarPrediction, forKey: Keys.enableSentenceGrammarPrediction)
     userDefaults.set(clean.inlinePreeditShowFirstCandidate, forKey: Keys.inlinePreeditShowFirstCandidate)
     userDefaults.set(clean.hideFirstCandidateInBar, forKey: Keys.hideFirstCandidateInBar)
+    userDefaults.set(clean.wholeWordPromotionThreshold, forKey: Keys.wholeWordPromotionThreshold)
     userDefaults.set(clean.enableClipboardMonitor, forKey: Keys.enableClipboardMonitor)
     userDefaults.set(clean.enablePasteBanner, forKey: Keys.enablePasteBanner)
     userDefaults.set(clean.enableOTPExtraction, forKey: Keys.enableOTPExtraction)
     userDefaults.set(clean.clipboardMaxHistory, forKey: Keys.clipboardMaxHistory)
+    userDefaults.set(clean.enableCloudClipboardSync, forKey: Keys.enableCloudClipboardSync)
+    userDefaults.set(clean.cloudClipboardServerURL, forKey: Keys.cloudClipboardServerURL)
+    userDefaults.set(clean.cloudClipboardAuthToken, forKey: Keys.cloudClipboardAuthToken)
+    userDefaults.set(clean.cloudClipboardSecretKey, forKey: Keys.cloudClipboardSecretKey)
+    userDefaults.set(clean.cloudClipboardDeviceName, forKey: Keys.cloudClipboardDeviceName)
+    userDefaults.set(clean.cloudClipboardAutoPull, forKey: Keys.cloudClipboardAutoPull)
+    userDefaults.set(clean.cloudClipboardAutoPush, forKey: Keys.cloudClipboardAutoPush)
+    userDefaults.set(clean.cloudClipboardTrustSelfSignedTLS, forKey: Keys.cloudClipboardTrustSelfSignedTLS)
     userDefaults.set(clean.enhancedToolbarItems.map(\.rawValue), forKey: Keys.enhancedToolbarItems)
     userDefaults.set(clean.toolbarLeftAction.rawValue, forKey: Keys.toolbarLeftAction)
     userDefaults.set(clean.toolbarRightAction.rawValue, forKey: Keys.toolbarRightAction)
     userDefaults.set(clean.toolbarIconPointSize, forKey: Keys.toolbarIconPointSize)
     userDefaults.set(clean.toolbarTopStripHeightOffset, forKey: Keys.toolbarTopStripHeightOffset)
+
+    if let mirrorFileURL {
+      let parent = mirrorFileURL.deletingLastPathComponent()
+      try? FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+      if let data = try? JSONEncoder().encode(clean) {
+        try? data.write(to: mirrorFileURL, options: .atomic)
+      }
+    }
     lock.unlock()
 
     NotificationCenter.default.post(name: .smartInputSettingsDidChange, object: self)
@@ -426,11 +560,14 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
     return clean
   }
 
-  /// Removes all `smartinput.*` keys, returning to default values without touching any non-`smartinput.*` keys.
+  /// Removes all `smartinput.*` keys and mirror file, returning to default values without touching any non-`smartinput.*` keys.
   public func resetToDefaults() {
     lock.lock()
     for key in Keys.allKeys {
       userDefaults.removeObject(forKey: key)
+    }
+    if let mirrorFileURL {
+      try? FileManager.default.removeItem(at: mirrorFileURL)
     }
     lock.unlock()
 

@@ -62,9 +62,9 @@ public class SettingsRootView: NibLessView {
       .eraseToAnyPublisher()
       .receive(on: DispatchQueue.main)
       .sink { [unowned self] favoriteButtons in
-        // 注意: 这里使用了集合的第一个元素类型收来判断是否已经存在收藏按钮 section
+        // 注意: 这里使用了集合的第一个元素类型来判断是否已经存在收藏按钮 section
         // 因为收藏按钮始终添加在第 0 个 section
-        let sectionsContainerFavoriteButtons = settingsViewModel.sections[0].items[0].type == .button
+        let sectionsContainerFavoriteButtons = settingsViewModel.sections.first?.items.first?.type == .button
 
         // 收藏按钮为空，但集合中却包含，则删除
         if favoriteButtons.isEmpty {

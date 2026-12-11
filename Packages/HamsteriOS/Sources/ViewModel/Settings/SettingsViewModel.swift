@@ -52,10 +52,16 @@ public class SettingsViewModel: ObservableObject {
 
   func reloadFavoriteButton() {
     let favoriteButtonSettings = getFavoriteButtons(buttons: UserDefaults.standard.getFavoriteButtons())
-    guard !favoriteButtonSettings.isEmpty else { return }
+    let hasFavSection = sections.first?.items.first?.type == .button
 
-    let sectionsContainerFavoriteButtons = sections[0].items[0].type == .button
-    if sectionsContainerFavoriteButtons {
+    if favoriteButtonSettings.isEmpty {
+      if hasFavSection {
+        sections.remove(at: 0)
+      }
+      return
+    }
+
+    if hasFavSection {
       sections[0].items = favoriteButtonSettings
     } else {
       sections = [SettingSectionModel(items: favoriteButtonSettings)] + sections
@@ -95,7 +101,7 @@ public class SettingsViewModel: ObservableObject {
               guard let self = self else { return }
               await backupViewModel.backup()
             },
-            favoriteButton: .rimeSync
+            favoriteButton: .appBackup
           )
         }
       }

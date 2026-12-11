@@ -74,12 +74,30 @@ class TextFieldTableViewCell: NibLessTableViewCell, UITextFieldDelegate {
 
   // MARK: - methods
 
+  override func prepareForReuse() {
+    super.prepareForReuse()
+    settingItem = nil
+    leftTextLabel.text = nil
+    textField.leftView = nil
+    textField.text = nil
+    textField.placeholder = nil
+  }
+
+  override func willMove(toWindow newWindow: UIWindow?) {
+    super.willMove(toWindow: newWindow)
+    if newWindow == nil && textField.isFirstResponder {
+      textField.resignFirstResponder()
+    }
+  }
+
   override func updateConfiguration(using state: UICellConfigurationState) {
     if let iconImage = state.settingItemModel?.icon {
       let imageView = UIImageView(image: iconImage)
       imageView.contentMode = .scaleAspectFit
       imageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(textFieldFocus)))
       textField.leftView = imageView
+    } else {
+      textField.leftView = nil
     }
     leftTextLabel.text = state.settingItemModel?.text
     textField.text = state.settingItemModel?.textValue?()
@@ -87,7 +105,6 @@ class TextFieldTableViewCell: NibLessTableViewCell, UITextFieldDelegate {
   }
 
   func updateWithSettingItem(_ item: SettingItemModel) {
-    guard settingItem != item else { return }
     self.settingItem = item
     setNeedsUpdateConfiguration()
   }

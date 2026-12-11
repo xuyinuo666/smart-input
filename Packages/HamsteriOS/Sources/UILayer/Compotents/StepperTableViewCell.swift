@@ -31,7 +31,7 @@ class StepperTableViewCell: NibLessTableViewCell {
   let valueLabel: UILabel = {
     let label = UILabel(frame: .zero)
     label.font = UIFont.preferredFont(forTextStyle: .caption1)
-    label.tintColor = UIColor.secondaryLabel
+    label.textColor = UIColor.secondaryLabel
     return label
   }()
 
@@ -71,7 +71,7 @@ class StepperTableViewCell: NibLessTableViewCell {
 
   @objc func changeValue(_ sender: UIStepper) {
     settingItem?.valueChangeHandled?(sender.value)
-    valueLabel.text = String(Int(stepper.value))
+    valueLabel.text = settingItem?.textValue?() ?? String(Int(stepper.value))
   }
 
   func updateWithSettingItem(_ item: SettingItemModel) {

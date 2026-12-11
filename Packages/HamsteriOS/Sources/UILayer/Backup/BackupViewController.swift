@@ -69,7 +69,11 @@ class BackupViewController: NibLessViewController {
         guard let selectFile = backupViewModel.selectFile else { return }
         let newFileName = textFields[0].text ?? ""
         guard !newFileName.isEmpty else { return }
-        try await self.backupViewModel.renameBackupFile(at: selectFile.url, newFileName: newFileName)
+        do {
+          try await self.backupViewModel.renameBackupFile(at: selectFile.url, newFileName: newFileName)
+        } catch {
+          presentError(error: ErrorMessage(title: "重命名文件", message: "重命名失败：\(error.localizedDescription)"))
+        }
         self.backupViewModel.loadBackupFiles()
       }
     }))

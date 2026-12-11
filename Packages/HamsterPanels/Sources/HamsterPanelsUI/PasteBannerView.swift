@@ -138,6 +138,13 @@ public final class PasteBannerView: UIView {
       iconView.isHidden = true
       textLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
       textLabel.text = payload.insertText
+    } else if let sourceBadge = payload.sourceBadge, !sourceBadge.isEmpty {
+      badgeContainer.isHidden = false
+      badgeContainer.backgroundColor = .systemTeal
+      badgeLabel.text = sourceBadge
+      iconView.isHidden = true
+      textLabel.font = .systemFont(ofSize: 13.5, weight: .medium)
+      textLabel.text = payload.displayText
     } else {
       badgeContainer.isHidden = true
       iconView.isHidden = false

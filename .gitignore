@@ -40,3 +40,8 @@ package/
 # VueJS
 /Packages/HamsterFileServer/Front/node_modules
 /Packages/HamsterFileServer/Front/dist/*
+
+# Python
+__pycache__/
+*.pyc
+

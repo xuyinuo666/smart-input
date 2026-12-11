@@ -40,12 +40,17 @@ public class CandidateWordsCollectionView: UICollectionView {
   /// 当前用户输入，用来判断滚动候选栏是否滚动到首个首选字
   var currentUserInputKey: String = ""
 
+  private var cachedSmartSettings: SmartInputSettings = SmartInputSettingsStore.shared.load()
+
   /// 根据 SmartInput 候选栏隐藏首选词设置计算当前展示列表及点击索引映射
   private var processedPreeditState: ProcessedPreeditState<CandidateSuggestion> {
-    let smartSettings = SmartInputSettingsStore.shared.load()
+    let smartSettings = cachedSmartSettings
+    let effectiveHideFirst = smartSettings.hideFirstCandidateInBar
+      && keyboardContext.enableEmbeddedInputMode
+      && smartSettings.inlinePreeditShowFirstCandidate
     let processor = InlinePreeditProcessor(
       preeditDisplayMode: smartSettings.inlinePreeditShowFirstCandidate ? .firstCandidate : .rawPreedit,
-      hideFirstCandidateInBar: smartSettings.hideFirstCandidateInBar,
+      hideFirstCandidateInBar: effectiveHideFirst,
       keepSingleCandidateVisible: true
     )
     return processor.process(
@@ -147,6 +152,15 @@ public class CandidateWordsCollectionView: UICollectionView {
         guard self.candidatesViewState != state else { return }
         self.candidatesViewState = state
         changeLayout(state)
+      }
+      .store(in: &subscriptions)
+
+    NotificationCenter.default.publisher(for: .smartInputSettingsDidChange)
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in
+        guard let self = self else { return }
+        self.cachedSmartSettings = SmartInputSettingsStore.shared.load()
+        self.reloadData()
       }
       .store(in: &subscriptions)
   }

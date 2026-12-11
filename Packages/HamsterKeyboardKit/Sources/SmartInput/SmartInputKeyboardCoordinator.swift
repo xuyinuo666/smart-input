@@ -65,6 +65,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   private var lastShiftTapTime: TimeInterval = 0
   private var currentPredictions: [PredictionCandidate] = []
   private var isShowingPredictions: Bool = false
+  private var directTypedBuffer: String = ""
   private var lastAppliedInlineMarkedText: String = ""
 
   private var subscriptions = Set<AnyCancellable>()
@@ -188,6 +189,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
         _ = loadConfiguredSkinIntoView(skinView)
       }
     }
+    nextWordPredictor?.wholeWordPromotionThreshold = settings.wholeWordPromotionThreshold
     if !settings.enableNextWordPrediction {
       clearPredictions()
     }
@@ -197,9 +199,38 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   public func handleViewWillAppear() {
     cancelDeferredRuntimeSyncs()
     returnKeyHasTextTracker.reset()
+    directTypedBuffer = ""
     reloadSettings()
-    if settings.enableClipboardMonitor {
-      _ = clipboardMonitor.checkClipboardOnAppear()
+    let localPayload = settings.enableClipboardMonitor ? clipboardMonitor.checkClipboardOnAppear() : nil
+    if settings.enableCloudClipboardSync {
+      let syncCfg = ClipboardSyncConfig(settings: settings, fallbackDeviceName: UIDevice.current.name)
+      if let localPayload,
+         settings.cloudClipboardAutoPush,
+         syncCfg.isConfigured,
+         !ClipboardSyncClient.shared.shouldSkipAutoPush(for: localPayload.item.text, secretKey: syncCfg.secretKey)
+      {
+        Task {
+          _ = try? await ClipboardSyncClient.shared.push(
+            text: localPayload.item.text,
+            config: syncCfg,
+            skipIfEchoOrDuplicate: true
+          )
+        }
+      }
+      if settings.cloudClipboardAutoPull && syncCfg.isConfigured {
+        let extractOTP = settings.enableOTPExtraction
+        let maxHist = settings.clipboardMaxHistory
+        Task { [weak self] in
+          guard let remote = try? await ClipboardSyncClient.shared.pullLatest(config: syncCfg) else {
+            return
+          }
+          await self?.handlePulledRemoteClipboardItem(
+            remote,
+            extractOTP: extractOTP,
+            maxHistory: maxHist
+          )
+        }
+      }
     }
     syncRuntimeContext()
   }
@@ -340,6 +371,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
   /// Called from `KeyboardInputViewController.textDidChange(_:)`.
   public func handleTextDidChange() {
+    directTypedBuffer = ""
     if let proxy = controller?.textDocumentProxy {
       let confirmedEmpty = returnKeyHasTextTracker.noteHostTextDidChange(
         proxyHasText: proxy.hasText,
@@ -385,9 +417,10 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   // MARK: - Item 5: Inline Preedit & Candidate Bar Helpers
 
   public func makeInlinePreeditProcessor() -> InlinePreeditProcessor {
-    InlinePreeditProcessor(
+    let inlineMode = controller?.keyboardContext.enableEmbeddedInputMode ?? true
+    return InlinePreeditProcessor(
       preeditDisplayMode: settings.inlinePreeditShowFirstCandidate ? .firstCandidate : .rawPreedit,
-      hideFirstCandidateInBar: settings.hideFirstCandidateInBar,
+      hideFirstCandidateInBar: settings.hideFirstCandidateInBar && inlineMode && settings.inlinePreeditShowFirstCandidate,
       keepSingleCandidateVisible: true
     )
   }
@@ -416,7 +449,13 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   public func processCandidatesForOriginalBar(
     _ candidates: [CandidateSuggestion]
   ) -> ProcessedPreeditState<CandidateSuggestion> {
-    let processor = makeInlinePreeditProcessor()
+    let inlineMode = controller?.keyboardContext.enableEmbeddedInputMode ?? true
+    let effectiveHide = settings.hideFirstCandidateInBar && inlineMode && settings.inlinePreeditShowFirstCandidate
+    let processor = InlinePreeditProcessor(
+      preeditDisplayMode: settings.inlinePreeditShowFirstCandidate ? .firstCandidate : .rawPreedit,
+      hideFirstCandidateInBar: effectiveHide,
+      keepSingleCandidateVisible: true
+    )
     return processor.process(
       rawPreedit: controller?.rimeContext.userInputKey ?? "",
       candidates: candidates
@@ -447,13 +486,11 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     guard let predictor = loadPredictorIfNeeded() else { return }
 
     // Record user habit asynchronously (zero main-thread latency)
-    if let prev = previousContextBeforeCommit, !prev.isEmpty {
-      predictor.recordCommitAsync(
-        previousContext: prev,
-        committedWord: committedText,
-        isSensitiveField: false
-      )
-    }
+    predictor.recordCommitAsync(
+      previousContext: previousContextBeforeCommit ?? "",
+      committedWord: committedText,
+      isSensitiveField: false
+    )
 
     // Build post-commit context string (don't wait for async proxy flush)
     let baseBefore = previousContextBeforeCommit ?? (controller.textDocumentProxy.documentContextBeforeInput ?? "")
@@ -478,19 +515,58 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     let before = controller.textDocumentProxy.documentContextBeforeInput ?? ""
     controller.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
 
+    let typedPrefix = directTypedBuffer
+    directTypedBuffer = ""
+
     if let predictor = loadPredictorIfNeeded(), !isSensitiveTextField() {
-      predictor.recordCommitAsync(
-        previousContext: before,
-        committedWord: candidate.text,
-        isSensitiveField: false
-      )
+      if !typedPrefix.isEmpty {
+        predictor.recordWholePhraseAsync(typedPrefix + candidate.text, isSensitiveField: false)
+      } else {
+        predictor.recordCommitAsync(
+          previousContext: before,
+          committedWord: candidate.text,
+          isSensitiveField: false
+        )
+      }
     }
 
     controller.textDocumentProxy.insertText(candidate.text)
     noteOptimisticTextInserted()
 
     // Immediately chain next prediction after the tapped phrase
-    refreshPredictions(forContext: before + candidate.text)
+    let nextContext = (!typedPrefix.isEmpty && !before.hasSuffix(typedPrefix))
+      ? (before + typedPrefix + candidate.text)
+      : (before + candidate.text)
+    refreshPredictions(forContext: nextContext)
+  }
+
+  private func appendDirectTypedText(_ text: String) {
+    guard !text.isEmpty, text.unicodeScalars.allSatisfy(NextWordPredictor.isHabitTokenScalar) else {
+      flushDirectTypedBuffer()
+      clearPredictions()
+      return
+    }
+    for scalar in text.unicodeScalars where directTypedBuffer.unicodeScalars.count < 32 {
+      directTypedBuffer.unicodeScalars.append(scalar)
+    }
+    if directTypedBuffer.count >= 2 {
+      refreshPredictions(forContext: directTypedBuffer)
+    } else {
+      clearPredictions()
+    }
+  }
+
+  private func flushDirectTypedBuffer() {
+    let buffered = directTypedBuffer
+    directTypedBuffer = ""
+    guard buffered.count >= 3,
+          settings.enableNextWordPrediction,
+          !isSensitiveTextField(),
+          let predictor = loadPredictorIfNeeded()
+    else {
+      return
+    }
+    predictor.recordWholePhraseAsync(buffered, isSensitiveField: false)
   }
 
   private func refreshPredictions(forContext contextText: String) {
@@ -523,6 +599,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
   private func loadPredictorIfNeeded() -> NextWordPredictor? {
     if let existing = nextWordPredictor {
+      existing.wholeWordPromotionThreshold = settings.wholeWordPromotionThreshold
       return existing
     }
     guard !didAttemptPredictorLoad else { return nil }
@@ -534,7 +611,11 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     }
     let userDBURL = AppGroupResolver.shared.databaseURL(filename: "user_predict.sqlite")
     do {
-      let predictor = try NextWordPredictor(bundledDatabaseURL: bundledURL, userDatabaseURL: userDBURL)
+      let predictor = try NextWordPredictor(
+        bundledDatabaseURL: bundledURL,
+        userDatabaseURL: userDBURL,
+        wholeWordPromotionThreshold: settings.wholeWordPromotionThreshold
+      )
       nextWordPredictor = predictor
       return predictor
     } catch {
@@ -570,6 +651,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       view.translatesAutoresizingMaskIntoConstraints = false
       view.onInsertText = { [weak self] text in
         guard let self = self, let ctrl = self.controller else { return }
+        self.directTypedBuffer = ""
         self.clearPredictions()
         ctrl.textDocumentProxy.insertText(text)
         self.noteOptimisticTextInserted()
@@ -634,14 +716,99 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     presentOverlayPanel(panel)
   }
 
+  private func handlePulledRemoteClipboardItem(
+    _ remote: DecryptedRemoteClipboardItem,
+    extractOTP: Bool,
+    maxHistory: Int,
+    onSaved: (() -> Void)? = nil
+  ) async {
+    let otp = extractOTP ? OTPCodeExtractor.extract(from: remote.text) : nil
+    let savedItem: ClipboardItem
+    if let store = clipboardStore {
+      try? store.updateMaxHistory(maxHistory)
+      if let upserted = try? store.upsert(
+        text: remote.text,
+        createdAt: remote.createdAt,
+        isOTP: otp != nil,
+        otpCode: otp?.code
+      ) {
+        savedItem = upserted
+      } else {
+        savedItem = ClipboardItem(
+          id: -1,
+          text: ClipboardHistoryStore.truncateUTF8(remote.text, maxBytes: ClipboardHistoryStore.maxEntryUTF8Bytes),
+          createdAt: remote.createdAt,
+          isPinned: false,
+          isOTP: otp != nil,
+          otpCode: otp?.code
+        )
+      }
+    } else {
+      savedItem = ClipboardItem(
+        id: -1,
+        text: ClipboardHistoryStore.truncateUTF8(remote.text, maxBytes: ClipboardHistoryStore.maxEntryUTF8Bytes),
+        createdAt: remote.createdAt,
+        isPinned: false,
+        isOTP: otp != nil,
+        otpCode: otp?.code
+      )
+    }
+
+    let payload = PasteBannerPayload.make(
+      from: savedItem,
+      otpResult: otp,
+      sourceBadge: "云端 · \(remote.deviceName)"
+    )
+    await MainActor.run { [weak self] in
+      onSaved?()
+      self?.presentPasteBanner(payload)
+    }
+  }
+
   public func presentClipboardHistoryPanel() {
     let panel = ClipboardHistoryPanelView(store: clipboardStore, theme: currentPanelTheme())
     panel.onInsertText = { [weak self] text in
       guard let self = self, let ctrl = self.controller else { return }
+      self.directTypedBuffer = ""
       self.clearPredictions()
       ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
       ctrl.textDocumentProxy.insertText(text)
       self.noteOptimisticTextInserted()
+    }
+    if settings.enableCloudClipboardSync {
+      panel.onRequestCloudSync = { [weak self, weak panel] in
+        guard let self else { return }
+        let currentSettings = self.settingsStore.load()
+        let syncCfg = ClipboardSyncConfig(settings: currentSettings, fallbackDeviceName: UIDevice.current.name)
+        guard currentSettings.enableCloudClipboardSync, syncCfg.isConfigured else { return }
+
+        let localText = UIPasteboard.general.string
+        let extractOTP = currentSettings.enableOTPExtraction
+        let maxHist = currentSettings.clipboardMaxHistory
+
+        Task { [weak self, weak panel] in
+          if let remote = try? await ClipboardSyncClient.shared.pullLatest(config: syncCfg) {
+            await self?.handlePulledRemoteClipboardItem(
+              remote,
+              extractOTP: extractOTP,
+              maxHistory: maxHist,
+              onSaved: {
+                panel?.reloadData()
+              }
+            )
+          }
+          if let localText,
+             !localText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+             !ClipboardSyncClient.shared.shouldSkipAutoPush(for: localText, secretKey: syncCfg.secretKey)
+          {
+            _ = try? await ClipboardSyncClient.shared.push(
+              text: localText,
+              config: syncCfg,
+              skipIfEchoOrDuplicate: true
+            )
+          }
+        }
+      }
     }
     panel.onDismiss = { [weak self] in
       self?.dismissActiveOverlay()
@@ -859,6 +1026,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       .sink { [weak self] inputKey in
         guard let self = self else { return }
         if !inputKey.isEmpty {
+          self.directTypedBuffer = ""
           self.isShowingPredictions = false
           self.currentPredictions = []
           self.onOriginalModePredictionsChanged?([])
@@ -1045,8 +1213,9 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       landscapeOffset: settings.keyboardHeightLandscapeOffset,
       topStripOffset: settings.toolbarTopStripHeightOffset
     )
-    root.inlineInputMode = controller?.keyboardContext.enableEmbeddedInputMode ?? true
-    root.hideFirstCandidate = settings.hideFirstCandidateInBar
+    let inlineMode = controller?.keyboardContext.enableEmbeddedInputMode ?? true
+    root.inlineInputMode = inlineMode
+    root.hideFirstCandidate = settings.hideFirstCandidateInBar && inlineMode && settings.inlinePreeditShowFirstCandidate
     let toolbarConfig = controller?.keyboardContext.hamsterConfiguration?.toolbar
     root.showCandidateComments = toolbarConfig?.displayCommentOfCandidateWord ?? false
     if let candidateSize = toolbarConfig?.candidateWordFontSize, candidateSize > 0 {
@@ -1267,8 +1436,18 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     if ctrl.keyboardContext.enableEmbeddedInputMode {
       ctrl.textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
     }
+    let prev = ctrl.textDocumentProxy.documentContextBeforeInput
     ctrl.textDocumentProxy.insertText(committed)
     noteOptimisticTextInserted()
+    if settings.enableNextWordPrediction && !isSensitiveTextField(),
+       let predictor = loadPredictorIfNeeded()
+    {
+      predictor.recordCommitAsync(
+        previousContext: prev ?? "",
+        committedWord: committed,
+        isSensitiveField: false
+      )
+    }
   }
 
   private func switchToRimeSchema(_ schema: RimeSchema) {
@@ -1310,8 +1489,18 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     rime.reset()
 
     if !textToCommit.isEmpty {
+      let prev = ctrl.textDocumentProxy.documentContextBeforeInput
       ctrl.textDocumentProxy.insertText(textToCommit)
       noteOptimisticTextInserted()
+      if settings.enableNextWordPrediction && !isSensitiveTextField(),
+         let predictor = loadPredictorIfNeeded()
+      {
+        predictor.recordCommitAsync(
+          previousContext: prev ?? "",
+          committedWord: textToCommit,
+          isSensitiveField: false
+        )
+      }
     }
   }
 }
@@ -1369,9 +1558,19 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
     case .shortcut(.copy):
       UIPasteboard.general.string = candidate.text
     case .sendKeys(let keys):
+      guard let ctrl = controller else { return }
+      if candidate.isPrediction, keys.lowercased().contains("delete") {
+        let proxyContext = ctrl.textDocumentProxy.documentContextBeforeInput
+        let effectiveContext = !directTypedBuffer.isEmpty ? directTypedBuffer : (proxyContext ?? "")
+        try? loadPredictorIfNeeded()?.deletePredictionCandidate(
+          candidateText: candidate.text,
+          afterContext: effectiveContext
+        )
+        refreshPredictions(forContext: effectiveContext)
+        return
+      }
       // `iOS26-T9` sends `Shift+Delete` to forget a candidate; `t9.schema.yaml` binds `Control+Delete`
       // (and our bundled `t9.custom.yaml` also binds `Shift+Delete`), so try `keys` then fallback to `Control+Delete`.
-      guard let ctrl = controller else { return }
       let prevCount = ctrl.rimeContext.suggestions.count
       ctrl.sendKeys(keys)
       if keys.lowercased() == "shift+delete" && ctrl.rimeContext.suggestions.count == prevCount {
@@ -1428,6 +1627,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
     ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
     switch item {
     case .text(_, let value, _):
+      flushDirectTypedBuffer()
       flushPendingRimeCompositionSynchronously()
       clearPredictions()
       ctrl.textDocumentProxy.insertText(value)
@@ -1469,6 +1669,9 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
     _ rootView: CSkinKeyboardRootView,
     didSwitchKeyboardType keyboardType: String
   ) {
+    if keyboardType != currentCSkinKeyboardType {
+      flushDirectTypedBuffer()
+    }
     if !isReturningToPreviousKeyboard && keyboardType != currentCSkinKeyboardType {
       keyboardTypeHistory.append(currentCSkinKeyboardType)
       if keyboardTypeHistory.count > 12 {
@@ -1488,6 +1691,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
   }
 
   public func skinKeyboardDidRequestReturnPrimaryKeyboard(_ rootView: CSkinKeyboardRootView) {
+    flushDirectTypedBuffer()
     keyboardTypeHistory.removeAll()
     currentCSkinKeyboardType = rootView.activeKeyboardType
     shiftCase = .lowercased
@@ -1496,6 +1700,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
   }
 
   public func skinKeyboardDidRequestReturnLastKeyboard(_ rootView: CSkinKeyboardRootView) {
+    flushDirectTypedBuffer()
     let target = keyboardTypeHistory.popLast() ?? "pinyin"
     isReturningToPreviousKeyboard = true
     rootView.switchKeyboardType(target)
@@ -1536,7 +1741,6 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
 
     switch action {
     case .character(let ch):
-      clearPredictions()
       if rootView.activeKeyboardType == "alphabetic" || ctrl.rimeContext.asciiMode {
         let out = shiftCase.isUppercasedOrCapsLocked ? ch.uppercased() : ch
         ctrl.textDocumentProxy.insertText(out)
@@ -1544,11 +1748,15 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
         if shiftCase == .uppercased {
           shiftCase = .lowercased
         }
+        appendDirectTypedText(out)
       } else {
+        flushDirectTypedBuffer()
+        clearPredictions()
         ctrl.insertText(ch)
       }
 
     case .symbol(let sym):
+      flushDirectTypedBuffer()
       flushPendingRimeCompositionSynchronously()
       clearPredictions()
       let prev = ctrl.textDocumentProxy.documentContextBeforeInput
@@ -1576,7 +1784,16 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       let wasIdle = ctrl.rimeContext.userInputKey.isEmpty
       let likelyEmpty = wasIdle && willDeleteBackwardEmptyProxy()
       if wasIdle {
-        clearPredictions()
+        if !directTypedBuffer.isEmpty {
+          directTypedBuffer.removeLast()
+          if directTypedBuffer.count >= 2 {
+            refreshPredictions(forContext: directTypedBuffer)
+          } else {
+            clearPredictions()
+          }
+        } else {
+          clearPredictions()
+        }
       }
       ctrl.deleteBackward()
       if wasIdle {
@@ -1596,6 +1813,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       if !ctrl.rimeContext.userInputKey.isEmpty {
         ctrl.rimeContext.selectCandidate(index: 0)
       } else {
+        flushDirectTypedBuffer()
         clearPredictions()
         ctrl.textDocumentProxy.insertText(" ")
         noteOptimisticTextInserted()
@@ -1611,6 +1829,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
         ctrl.textDocumentProxy.insertText(raw)
         noteOptimisticTextInserted()
       } else {
+        flushDirectTypedBuffer()
         clearPredictions()
         ctrl.textDocumentProxy.insertText("\n")
         noteOptimisticTextMayBeEmpty(likelyEmpty: false)
@@ -1630,6 +1849,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       syncKeyboardContextType(forCSkinPage: rootView.activeKeyboardType)
 
     case .tab:
+      flushDirectTypedBuffer()
       flushPendingRimeCompositionSynchronously()
       clearPredictions()
       ctrl.textDocumentProxy.insertText("\t")
@@ -1691,12 +1911,14 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       ctrl.openUrl(URL(string: HamsterConstants.addKeyboardPath))
 
     case .phrase(let text), .snippet(let text):
+      flushDirectTypedBuffer()
       flushPendingRimeCompositionSynchronously()
       clearPredictions()
       ctrl.textDocumentProxy.insertText(text)
       noteOptimisticTextInserted()
 
     case .escape:
+      directTypedBuffer = ""
       ctrl.rimeContext.reset()
       clearPredictions()
 
@@ -1732,11 +1954,13 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
     case .endOfLine:
       ctrl.moveEndOfSentence()
     case .newLine, .enter:
+      flushDirectTypedBuffer()
       flushPendingRimeCompositionSynchronously()
       clearPredictions()
       ctrl.textDocumentProxy.insertText("\n")
       noteOptimisticTextMayBeEmpty(likelyEmpty: false)
     case .clearPreedit:
+      directTypedBuffer = ""
       ctrl.rimeContext.reset()
       clearPredictions()
     case .cut:

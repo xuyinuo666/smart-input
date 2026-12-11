@@ -20,6 +20,7 @@ public class SettingsViewController: NibLessViewController {
   private var settingsViewModel: SettingsViewModel
   private var rimeViewModel: RimeViewModel
   private var backupViewModel: BackupViewModel
+  private var hasLoadedInitialAppData = false
 
   init(settingsViewModel: SettingsViewModel, rimeViewModel: RimeViewModel, backupViewModel: BackupViewModel) {
     self.settingsViewModel = settingsViewModel
@@ -39,10 +40,13 @@ public extension SettingsViewController {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    guard !hasLoadedInitialAppData else { return }
+    hasLoadedInitialAppData = true
     Task {
       do {
         try await self.settingsViewModel.loadAppData()
       } catch {
+        self.hasLoadedInitialAppData = false
         ProgressHUD.failed("导入数据异常", interaction: false, delay: 2)
         Logger.statistics.error("load app data error: \(error)")
       }

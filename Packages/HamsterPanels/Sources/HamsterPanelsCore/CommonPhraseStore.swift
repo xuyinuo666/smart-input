@@ -85,6 +85,12 @@ public final class CommonPhraseStore: @unchecked Sendable {
 
   // MARK: - CRUD & Reordering
 
+  private struct PhraseDedupKey: Hashable {
+    let category: String
+    let title: String
+    let content: String
+  }
+
   /// Inserts a new common phrase at the end of the sort order.
   @discardableResult
   public func add(
@@ -93,14 +99,7 @@ public final class CommonPhraseStore: @unchecked Sendable {
     category rawCategory: String = CommonPhraseStore.defaultCategory,
     createdAt: Date = Date()
   ) throws -> CommonPhrase {
-    let content = ClipboardHistoryStore.truncateUTF8(
-      rawContent.trimmingCharacters(in: .whitespacesAndNewlines),
-      maxBytes: Self.maxContentUTF8Bytes
-    )
-    let trimmedTitle = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-    let title = trimmedTitle.isEmpty ? String(content.prefix(16)) : trimmedTitle
-    let trimmedCategory = rawCategory.trimmingCharacters(in: .whitespacesAndNewlines)
-    let category = trimmedCategory.isEmpty ? Self.defaultCategory : trimmedCategory
+    let normalized = Self.normalizeFields(title: rawTitle, content: rawContent, category: rawCategory)
 
     return try connection.inTransaction { db in
       let nextOrder = Int(
@@ -119,9 +118,9 @@ public final class CommonPhraseStore: @unchecked Sendable {
       )
       defer { sqlite3_finalize(stmt) }
 
-      SQLiteConnection.bindText(title, at: 1, in: stmt)
-      SQLiteConnection.bindText(content, at: 2, in: stmt)
-      SQLiteConnection.bindText(category, at: 3, in: stmt)
+      SQLiteConnection.bindText(normalized.title, at: 1, in: stmt)
+      SQLiteConnection.bindText(normalized.content, at: 2, in: stmt)
+      SQLiteConnection.bindText(normalized.category, at: 3, in: stmt)
       sqlite3_bind_int(stmt, 4, Int32(nextOrder))
       sqlite3_bind_double(stmt, 5, createdAt.timeIntervalSince1970)
 
@@ -132,12 +131,107 @@ public final class CommonPhraseStore: @unchecked Sendable {
       let insertedID = sqlite3_last_insert_rowid(db)
       return CommonPhrase(
         id: insertedID,
-        title: title,
-        content: content,
-        category: category,
+        title: normalized.title,
+        content: normalized.content,
+        category: normalized.category,
         sortOrder: nextOrder,
         createdAt: createdAt
       )
+    }
+  }
+
+  /// Imports transfer phrase entries using `.merge` (skips exact `(category, title, content)` duplicates)
+  /// or `.replace` (clears existing phrases first), returning the number of inserted rows.
+  @discardableResult
+  public func importPhrases(
+    _ entries: [TransferPhraseEntry],
+    mode: SmartInputImportMode
+  ) throws -> Int {
+    let now = Date().timeIntervalSince1970
+
+    return try connection.inTransaction { db in
+      var existingKeys = Set<PhraseDedupKey>()
+
+      if mode == .replace {
+        try SQLiteConnection.executeLocked("DELETE FROM common_phrases;", on: db)
+        try SQLiteConnection.executeLocked(
+          "INSERT OR REPLACE INTO store_meta (key, value) VALUES ('seeded_v1', '1');",
+          on: db
+        )
+      } else {
+        let existingStmt = try SQLiteConnection.prepareLocked(
+          "SELECT category, title, content FROM common_phrases;",
+          on: db
+        )
+        defer { sqlite3_finalize(existingStmt) }
+        while true {
+          let rc = sqlite3_step(existingStmt)
+          if rc == SQLITE_ROW {
+            existingKeys.insert(
+              PhraseDedupKey(
+                category: SQLiteConnection.columnString(existingStmt, index: 0),
+                title: SQLiteConnection.columnString(existingStmt, index: 1),
+                content: SQLiteConnection.columnString(existingStmt, index: 2)
+              )
+            )
+          } else if rc == SQLITE_DONE {
+            break
+          } else {
+            throw PanelsStorageError.stepFailed(message: String(cString: sqlite3_errmsg(db)))
+          }
+        }
+      }
+
+      var nextOrder = Int(
+        (try SQLiteConnection.scalarInt64Locked(
+          "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM common_phrases;",
+          on: db
+        )) ?? 0
+      )
+
+      let insertStmt = try SQLiteConnection.prepareLocked(
+        """
+        INSERT INTO common_phrases (title, content, category, sort_order, created_at)
+        VALUES (?, ?, ?, ?, ?);
+        """,
+        on: db
+      )
+      defer { sqlite3_finalize(insertStmt) }
+
+      var insertedCount = 0
+      for entry in entries {
+        let normalized = Self.normalizeFields(
+          title: entry.title,
+          content: entry.content,
+          category: entry.category
+        )
+        guard !normalized.content.isEmpty else { continue }
+
+        let dedupKey = PhraseDedupKey(
+          category: normalized.category,
+          title: normalized.title,
+          content: normalized.content
+        )
+        if mode == .merge, !existingKeys.insert(dedupKey).inserted {
+          continue
+        }
+
+        sqlite3_reset(insertStmt)
+        sqlite3_clear_bindings(insertStmt)
+        SQLiteConnection.bindText(normalized.title, at: 1, in: insertStmt)
+        SQLiteConnection.bindText(normalized.content, at: 2, in: insertStmt)
+        SQLiteConnection.bindText(normalized.category, at: 3, in: insertStmt)
+        sqlite3_bind_int(insertStmt, 4, Int32(nextOrder))
+        sqlite3_bind_double(insertStmt, 5, now)
+
+        guard sqlite3_step(insertStmt) == SQLITE_DONE else {
+          throw PanelsStorageError.stepFailed(message: String(cString: sqlite3_errmsg(db)))
+        }
+        nextOrder += 1
+        insertedCount += 1
+      }
+
+      return insertedCount
     }
   }
 
@@ -148,14 +242,7 @@ public final class CommonPhraseStore: @unchecked Sendable {
     content rawContent: String,
     category rawCategory: String
   ) throws {
-    let content = ClipboardHistoryStore.truncateUTF8(
-      rawContent.trimmingCharacters(in: .whitespacesAndNewlines),
-      maxBytes: Self.maxContentUTF8Bytes
-    )
-    let trimmedTitle = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-    let title = trimmedTitle.isEmpty ? String(content.prefix(16)) : trimmedTitle
-    let trimmedCategory = rawCategory.trimmingCharacters(in: .whitespacesAndNewlines)
-    let category = trimmedCategory.isEmpty ? Self.defaultCategory : trimmedCategory
+    let normalized = Self.normalizeFields(title: rawTitle, content: rawContent, category: rawCategory)
 
     try connection.withLockedHandle { db in
       let stmt = try SQLiteConnection.prepareLocked(
@@ -163,9 +250,9 @@ public final class CommonPhraseStore: @unchecked Sendable {
         on: db
       )
       defer { sqlite3_finalize(stmt) }
-      SQLiteConnection.bindText(title, at: 1, in: stmt)
-      SQLiteConnection.bindText(content, at: 2, in: stmt)
-      SQLiteConnection.bindText(category, at: 3, in: stmt)
+      SQLiteConnection.bindText(normalized.title, at: 1, in: stmt)
+      SQLiteConnection.bindText(normalized.content, at: 2, in: stmt)
+      SQLiteConnection.bindText(normalized.category, at: 3, in: stmt)
       sqlite3_bind_int64(stmt, 4, id)
       guard sqlite3_step(stmt) == SQLITE_DONE else {
         throw PanelsStorageError.stepFailed(message: String(cString: sqlite3_errmsg(db)))
@@ -335,6 +422,22 @@ public final class CommonPhraseStore: @unchecked Sendable {
       );
       """
     )
+  }
+
+  private static func normalizeFields(
+    title rawTitle: String,
+    content rawContent: String,
+    category rawCategory: String
+  ) -> (title: String, content: String, category: String) {
+    let content = ClipboardHistoryStore.truncateUTF8(
+      rawContent.trimmingCharacters(in: .whitespacesAndNewlines),
+      maxBytes: Self.maxContentUTF8Bytes
+    )
+    let trimmedTitle = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    let title = trimmedTitle.isEmpty ? String(content.prefix(16)) : trimmedTitle
+    let trimmedCategory = rawCategory.trimmingCharacters(in: .whitespacesAndNewlines)
+    let category = trimmedCategory.isEmpty ? Self.defaultCategory : trimmedCategory
+    return (title: title, content: content, category: category)
   }
 
   private static func decodeRow(_ stmt: OpaquePointer) -> CommonPhrase {

@@ -316,6 +316,8 @@ public final class SmartInputKeyboardHeightViewController: UITableViewController
     let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
     cell.selectionStyle = .none
 
+    label.removeFromSuperview()
+    slider.removeFromSuperview()
     label.translatesAutoresizingMaskIntoConstraints = false
     label.font = .monospacedDigitSystemFont(ofSize: 14, weight: .medium)
     label.textColor = .label
@@ -961,6 +963,446 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
       $0.enhancedToolbarItems = enabledItems
     }
     delegate?.smartInputSettingsDidChange(updated)
+  }
+}
+
+// MARK: - 6. Cloud Clipboard Sync (E2EE) Config VC
+
+public final class SmartInputClipboardSyncViewController: UITableViewController, UITextFieldDelegate {
+  private enum Section: Int, CaseIterable {
+    case switches
+    case configuration
+    case actions
+  }
+
+  private enum SwitchTag: Int {
+    case enableSync = 201
+    case autoPull = 202
+    case autoPush = 203
+    case trustSelfSignedTLS = 204
+  }
+
+  private let settingsStore: SmartInputSettingsStore
+  private let clipboardStore: ClipboardHistoryStore?
+  private weak var delegate: SmartInputSettingsDelegate?
+  private var settings: SmartInputSettings
+  private var isActionRunning = false
+
+  private let serverURLField = UITextField()
+  private let authTokenField = UITextField()
+  private let secretKeyField = UITextField()
+  private let deviceNameField = UITextField()
+  private let randomSecretButton = UIButton(type: .system)
+
+  public init(
+    settingsStore: SmartInputSettingsStore = .shared,
+    clipboardStore: ClipboardHistoryStore? = try? ClipboardHistoryStore.makeShared(),
+    delegate: SmartInputSettingsDelegate? = nil
+  ) {
+    self.settingsStore = settingsStore
+    self.clipboardStore = clipboardStore
+    self.delegate = delegate
+    self.settings = settingsStore.load()
+    super.init(style: .insetGrouped)
+  }
+
+  public required init?(coder: NSCoder) {
+    self.settingsStore = .shared
+    self.clipboardStore = try? ClipboardHistoryStore.makeShared()
+    self.settings = settingsStore.load()
+    super.init(style: .insetGrouped)
+  }
+
+  public override func viewDidLoad() {
+    super.viewDidLoad()
+    title = "多端云剪贴板 (E2EE)"
+    tableView.keyboardDismissMode = .onDrag
+    configureFields()
+  }
+
+  public override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    settings = settingsStore.load()
+    syncFieldsFromSettings()
+    tableView.reloadData()
+  }
+
+  public override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    persistTextFields()
+  }
+
+  private func configureFields() {
+    configureTextField(
+      serverURLField,
+      placeholder: "https://your-host:8443/smartinput-sync",
+      keyboardType: .URL,
+      monospaced: true
+    )
+    configureTextField(
+      authTokenField,
+      placeholder: "输入 Bearer Token",
+      keyboardType: .asciiCapable,
+      monospaced: true
+    )
+    configureTextField(
+      secretKeyField,
+      placeholder: "输入或随机生成 E2EE 密钥",
+      keyboardType: .asciiCapable,
+      monospaced: true
+    )
+    configureTextField(
+      deviceNameField,
+      placeholder: UIDevice.current.name,
+      keyboardType: .default,
+      monospaced: false
+    )
+
+    randomSecretButton.setTitle("随机生成", for: .normal)
+    randomSecretButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .medium)
+    randomSecretButton.setContentHuggingPriority(.required, for: .horizontal)
+    randomSecretButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+    randomSecretButton.addTarget(self, action: #selector(handleGenerateRandomSecret), for: .touchUpInside)
+
+    syncFieldsFromSettings()
+  }
+
+  private func configureTextField(
+    _ field: UITextField,
+    placeholder: String,
+    keyboardType: UIKeyboardType,
+    monospaced: Bool
+  ) {
+    field.translatesAutoresizingMaskIntoConstraints = false
+    field.placeholder = placeholder
+    field.keyboardType = keyboardType
+    field.autocapitalizationType = .none
+    field.autocorrectionType = .no
+    field.clearButtonMode = .whileEditing
+    field.returnKeyType = .done
+    field.delegate = self
+    field.font = monospaced
+      ? .monospacedSystemFont(ofSize: 14, weight: .regular)
+      : .systemFont(ofSize: 15, weight: .regular)
+    field.addTarget(self, action: #selector(handleTextFieldEditingChanged), for: .editingChanged)
+  }
+
+  private func syncFieldsFromSettings() {
+    serverURLField.text = settings.cloudClipboardServerURL
+    authTokenField.text = settings.cloudClipboardAuthToken
+    secretKeyField.text = settings.cloudClipboardSecretKey
+    deviceNameField.text = settings.cloudClipboardDeviceName
+  }
+
+  public func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+    textField.resignFirstResponder()
+    return true
+  }
+
+  // MARK: - UITableViewDataSource
+
+  public override func numberOfSections(in tableView: UITableView) -> Int {
+    Section.allCases.count
+  }
+
+  public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    guard let sec = Section(rawValue: section) else { return 0 }
+    switch sec {
+    case .switches: return 4
+    case .configuration: return 4
+    case .actions: return 3
+    }
+  }
+
+  public override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+    guard let sec = Section(rawValue: section) else { return nil }
+    switch sec {
+    case .switches: return "同步开关"
+    case .configuration: return "服务器与端到端加密配置"
+    case .actions: return "连接测试与手动同步"
+    }
+  }
+
+  public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+    guard let sec = Section(rawValue: section) else { return nil }
+    switch sec {
+    case .configuration:
+      return "端到端加密密钥仅保存在本地设备，服务器只接收并保存 AES-256-GCM 密文；所有同步设备需填写一致的服务器地址、Token 与密钥。"
+    case .actions:
+      return "提示：所有输入框内容在编辑时会自动保存；如服务器使用自签名 HTTPS 证书，请打开上方「信任自签名 HTTPS 证书」。"
+    default:
+      return nil
+    }
+  }
+
+  public override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    guard let sec = Section(rawValue: indexPath.section) else { return UITableViewCell() }
+
+    switch sec {
+    case .switches:
+      switch indexPath.row {
+      case 0:
+        return makeSwitchCell(
+          title: "启用多端云剪贴板同步",
+          isOn: settings.enableCloudClipboardSync,
+          tag: .enableSync
+        )
+      case 1:
+        return makeSwitchCell(
+          title: "打开键盘时自动拉取",
+          isOn: settings.cloudClipboardAutoPull,
+          tag: .autoPull
+        )
+      case 2:
+        return makeSwitchCell(
+          title: "打开键盘时自动上传",
+          isOn: settings.cloudClipboardAutoPush,
+          tag: .autoPush
+        )
+      default:
+        return makeSwitchCell(
+          title: "信任自签名 HTTPS 证书",
+          isOn: settings.cloudClipboardTrustSelfSignedTLS,
+          tag: .trustSelfSignedTLS
+        )
+      }
+
+    case .configuration:
+      switch indexPath.row {
+      case 0:
+        return makeInputCell(title: "服务器", field: serverURLField)
+      case 1:
+        return makeInputCell(title: "Token", field: authTokenField)
+      case 2:
+        return makeInputCell(title: "加密密钥", field: secretKeyField, accessoryButton: randomSecretButton)
+      default:
+        return makeInputCell(title: "设备名称", field: deviceNameField)
+      }
+
+    case .actions:
+      let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+      cell.textLabel?.textColor = isActionRunning ? .secondaryLabel : .systemBlue
+      cell.selectionStyle = isActionRunning ? .none : .default
+      switch indexPath.row {
+      case 0:
+        cell.textLabel?.text = "测试服务器连接"
+        cell.imageView?.image = UIImage(systemName: "network")
+      case 1:
+        cell.textLabel?.text = "立即上传当前剪贴板"
+        cell.imageView?.image = UIImage(systemName: "icloud.and.arrow.up")
+      default:
+        cell.textLabel?.text = "立即从云端拉取最新剪贴板"
+        cell.imageView?.image = UIImage(systemName: "icloud.and.arrow.down")
+      }
+      cell.imageView?.tintColor = isActionRunning ? .secondaryLabel : .systemBlue
+      return cell
+    }
+  }
+
+  public override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+    tableView.deselectRow(at: indexPath, animated: true)
+    guard Section(rawValue: indexPath.section) == .actions, !isActionRunning else { return }
+    view.endEditing(true)
+    persistTextFields()
+
+    switch indexPath.row {
+    case 0:
+      runPingTest()
+    case 1:
+      runManualPush()
+    default:
+      runManualPull()
+    }
+  }
+
+  // MARK: - Cell Builders
+
+  private func makeSwitchCell(title: String, isOn: Bool, tag: SwitchTag) -> UITableViewCell {
+    let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+    cell.selectionStyle = .none
+    cell.textLabel?.text = title
+    let toggle = UISwitch()
+    toggle.isOn = isOn
+    toggle.tag = tag.rawValue
+    toggle.addTarget(self, action: #selector(handleSwitchChanged(_:)), for: .valueChanged)
+    cell.accessoryView = toggle
+    return cell
+  }
+
+  private func makeInputCell(
+    title: String,
+    field: UITextField,
+    accessoryButton: UIButton? = nil
+  ) -> UITableViewCell {
+    let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+    cell.selectionStyle = .none
+
+    let titleLabel = UILabel()
+    titleLabel.translatesAutoresizingMaskIntoConstraints = false
+    titleLabel.text = title
+    titleLabel.font = .systemFont(ofSize: 15, weight: .regular)
+    titleLabel.setContentHuggingPriority(.required, for: .horizontal)
+    titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+    field.removeFromSuperview()
+    accessoryButton?.removeFromSuperview()
+
+    let stack = UIStackView()
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    stack.axis = .horizontal
+    stack.alignment = .center
+    stack.spacing = 10
+    stack.addArrangedSubview(titleLabel)
+    stack.addArrangedSubview(field)
+    if let accessoryButton {
+      stack.addArrangedSubview(accessoryButton)
+    }
+
+    cell.contentView.addSubview(stack)
+    NSLayoutConstraint.activate([
+      titleLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 72),
+      stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 10),
+      stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -10),
+      stack.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
+      stack.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
+    ])
+    return cell
+  }
+
+  // MARK: - Actions & Persistence
+
+  private func currentConfig() -> ClipboardSyncConfig {
+    ClipboardSyncConfig(settings: settings, fallbackDeviceName: UIDevice.current.name)
+  }
+
+  private func persistTextFields() {
+    let serverURL = serverURLField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let authToken = authTokenField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let secretKey = secretKeyField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let deviceName = deviceNameField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+    guard serverURL != settings.cloudClipboardServerURL
+      || authToken != settings.cloudClipboardAuthToken
+      || secretKey != settings.cloudClipboardSecretKey
+      || deviceName != settings.cloudClipboardDeviceName else {
+      return
+    }
+
+    settings = settingsStore.update { s in
+      s.cloudClipboardServerURL = serverURL
+      s.cloudClipboardAuthToken = authToken
+      s.cloudClipboardSecretKey = secretKey
+      s.cloudClipboardDeviceName = deviceName
+    }
+    delegate?.smartInputSettingsDidChange(settings)
+  }
+
+  @objc private func handleTextFieldEditingChanged() {
+    persistTextFields()
+  }
+
+  @objc private func handleGenerateRandomSecret() {
+    let generated = ClipboardSyncCrypto.generateRandomSecret()
+    secretKeyField.text = generated
+    persistTextFields()
+  }
+
+  @objc private func handleSwitchChanged(_ sender: UISwitch) {
+    guard let tag = SwitchTag(rawValue: sender.tag) else { return }
+    let isOn = sender.isOn
+    settings = settingsStore.update { s in
+      switch tag {
+      case .enableSync: s.enableCloudClipboardSync = isOn
+      case .autoPull: s.cloudClipboardAutoPull = isOn
+      case .autoPush: s.cloudClipboardAutoPush = isOn
+      case .trustSelfSignedTLS: s.cloudClipboardTrustSelfSignedTLS = isOn
+      }
+    }
+    delegate?.smartInputSettingsDidChange(settings)
+  }
+
+  private func setBusy(_ busy: Bool) {
+    isActionRunning = busy
+    tableView.reloadSections(IndexSet(integer: Section.actions.rawValue), with: .none)
+  }
+
+  private func runPingTest() {
+    let config = currentConfig()
+    setBusy(true)
+    Task { @MainActor in
+      defer { self.setBusy(false) }
+      do {
+        let result = try await ClipboardSyncClient.shared.ping(config: config)
+        self.presentAlert(
+          title: "服务器连接成功",
+          message: "延迟：\(result.latencyMs) ms\n云端当前记录数：\(result.itemCount) 条"
+        )
+      } catch {
+        self.presentAlert(title: "连接失败", message: error.localizedDescription)
+      }
+    }
+  }
+
+  private func runManualPush() {
+    guard let rawText = UIPasteboard.general.string,
+          !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      presentAlert(title: "剪贴板为空", message: "当前系统剪贴板没有可上传的文本内容。")
+      return
+    }
+
+    let config = currentConfig()
+    let extractOTP = settings.enableOTPExtraction
+    setBusy(true)
+    Task { @MainActor in
+      defer { self.setBusy(false) }
+      do {
+        let itemID = try await ClipboardSyncClient.shared.push(
+          text: rawText,
+          config: config,
+          skipIfEchoOrDuplicate: false
+        )
+        _ = try? self.clipboardStore?.upsertAutoDetectingOTP(text: rawText, extractOTP: extractOTP)
+        let idDesc = itemID.map { "#\($0)" } ?? "已同步"
+        let preview = PasteBannerPayload.singleLinePreview(of: rawText, maxLength: 60)
+        self.presentAlert(title: "上传成功（\(idDesc)）", message: preview)
+      } catch {
+        self.presentAlert(title: "上传失败", message: error.localizedDescription)
+      }
+    }
+  }
+
+  private func runManualPull() {
+    let config = currentConfig()
+    let extractOTP = settings.enableOTPExtraction
+    setBusy(true)
+    Task { @MainActor in
+      defer { self.setBusy(false) }
+      do {
+        guard let item = try await ClipboardSyncClient.shared.pullLatest(config: config, ignoreCursor: true) else {
+          self.presentAlert(title: "暂无云端记录", message: "服务器上目前没有可拉取的剪贴板内容。")
+          return
+        }
+        UIPasteboard.general.string = item.text
+        _ = try? self.clipboardStore?.upsertAutoDetectingOTP(
+          text: item.text,
+          extractOTP: extractOTP,
+          createdAt: item.createdAt
+        )
+        let preview = PasteBannerPayload.singleLinePreview(of: item.text, maxLength: 80)
+        self.presentAlert(
+          title: "已拉取并写入本机剪贴板",
+          message: "来源：\(item.deviceName)\n内容：\(preview)"
+        )
+      } catch {
+        self.presentAlert(title: "拉取失败", message: error.localizedDescription)
+      }
+    }
+  }
+
+  private func presentAlert(title: String, message: String) {
+    let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: "好", style: .default))
+    present(alert, animated: true)
   }
 }
 #endif

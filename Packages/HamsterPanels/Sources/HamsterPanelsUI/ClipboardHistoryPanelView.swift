@@ -21,6 +21,11 @@ public final class ClipboardHistoryPanelView: UIView {
 
   public var onInsertText: ((String) -> Void)?
   public var onDismiss: (() -> Void)?
+  public var onRequestCloudSync: (() -> Void)? {
+    didSet {
+      cloudSyncButton.isHidden = (onRequestCloudSync == nil)
+    }
+  }
 
   public var theme: PanelTheme {
     didSet { applyTheme() }
@@ -36,6 +41,7 @@ public final class ClipboardHistoryPanelView: UIView {
   private let headerBar = UIView()
   private let backButton = UIButton(type: .system)
   private let filterControl = UISegmentedControl(items: FilterMode.allCases.map(\.title))
+  private let cloudSyncButton = UIButton(type: .system)
   private let clearButton = UIButton(type: .system)
   private let tableView = UITableView(frame: .zero, style: .plain)
   private let emptyLabel = UILabel()
@@ -100,6 +106,7 @@ public final class ClipboardHistoryPanelView: UIView {
     headerBar.translatesAutoresizingMaskIntoConstraints = false
     backButton.translatesAutoresizingMaskIntoConstraints = false
     filterControl.translatesAutoresizingMaskIntoConstraints = false
+    cloudSyncButton.translatesAutoresizingMaskIntoConstraints = false
     clearButton.translatesAutoresizingMaskIntoConstraints = false
     tableView.translatesAutoresizingMaskIntoConstraints = false
     emptyLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -112,6 +119,12 @@ public final class ClipboardHistoryPanelView: UIView {
 
     filterControl.selectedSegmentIndex = 0
     filterControl.addTarget(self, action: #selector(handleFilterChanged), for: .valueChanged)
+
+    let syncConfig = UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+    cloudSyncButton.setImage(UIImage(systemName: "arrow.triangle.2.circlepath.icloud", withConfiguration: syncConfig), for: .normal)
+    cloudSyncButton.accessibilityLabel = "同步云剪贴板"
+    cloudSyncButton.isHidden = (onRequestCloudSync == nil)
+    cloudSyncButton.addTarget(self, action: #selector(handleCloudSyncTap), for: .touchUpInside)
 
     clearButton.setTitle("清空", for: .normal)
     clearButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .medium)
@@ -133,9 +146,13 @@ public final class ClipboardHistoryPanelView: UIView {
     addSubview(headerBar)
     headerBar.addSubview(backButton)
     headerBar.addSubview(filterControl)
+    headerBar.addSubview(cloudSyncButton)
     headerBar.addSubview(clearButton)
     addSubview(tableView)
     addSubview(emptyLabel)
+
+    let filterCenterConstraint = filterControl.centerXAnchor.constraint(equalTo: headerBar.centerXAnchor)
+    filterCenterConstraint.priority = .defaultHigh
 
     NSLayoutConstraint.activate([
       headerBar.topAnchor.constraint(equalTo: topAnchor, constant: 6),
@@ -146,10 +163,17 @@ public final class ClipboardHistoryPanelView: UIView {
       backButton.leadingAnchor.constraint(equalTo: headerBar.leadingAnchor, constant: 10),
       backButton.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
 
-      filterControl.centerXAnchor.constraint(equalTo: headerBar.centerXAnchor),
+      filterCenterConstraint,
+      filterControl.leadingAnchor.constraint(greaterThanOrEqualTo: backButton.trailingAnchor, constant: 6),
+      filterControl.trailingAnchor.constraint(lessThanOrEqualTo: cloudSyncButton.leadingAnchor, constant: -6),
       filterControl.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
       filterControl.widthAnchor.constraint(lessThanOrEqualToConstant: 186),
       filterControl.heightAnchor.constraint(equalToConstant: 28),
+
+      cloudSyncButton.trailingAnchor.constraint(equalTo: clearButton.leadingAnchor, constant: -6),
+      cloudSyncButton.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
+      cloudSyncButton.widthAnchor.constraint(equalToConstant: 28),
+      cloudSyncButton.heightAnchor.constraint(equalToConstant: 28),
 
       clearButton.trailingAnchor.constraint(equalTo: headerBar.trailingAnchor, constant: -10),
       clearButton.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
@@ -170,6 +194,7 @@ public final class ClipboardHistoryPanelView: UIView {
     backgroundColor = theme.panelBackgroundColor
     headerBar.backgroundColor = theme.barBackgroundColor
     backButton.tintColor = theme.accentColor
+    cloudSyncButton.tintColor = theme.accentColor
     clearButton.tintColor = awaitingClearConfirmation ? theme.destructiveColor : theme.secondaryTextColor
     emptyLabel.textColor = theme.secondaryTextColor
     tableView.reloadData()
@@ -193,6 +218,10 @@ public final class ClipboardHistoryPanelView: UIView {
   @objc private func handleFilterChanged() {
     filterMode = FilterMode(rawValue: filterControl.selectedSegmentIndex) ?? .all
     reloadData()
+  }
+
+  @objc private func handleCloudSyncTap() {
+    onRequestCloudSync?()
   }
 
   @objc private func handleClearTap() {
