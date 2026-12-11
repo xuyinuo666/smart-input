@@ -106,6 +106,8 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
   public var toolbarLeftAction: EnhancedToolbarAction
   /// Action displayed on the right slot of the CSkin idle toolbar (replaces the default `⌄` dismiss button).
   public var toolbarRightAction: EnhancedToolbarAction
+  /// Icon point size for the left and right CSkin idle toolbar buttons (`12...28`, default `16`).
+  public var toolbarIconPointSize: Double
 
   // MARK: - Bounds
 
@@ -113,6 +115,7 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
   public static let landscapeOffsetRange: ClosedRange<Double> = -40...80
   public static let predictionMaxCandidatesRange: ClosedRange<Int> = 1...20
   public static let clipboardMaxHistoryRange: ClosedRange<Int> = 10...500
+  public static let toolbarIconPointSizeRange: ClosedRange<Double> = 12...28
 
   public init(
     enableCSkinEngine: Bool = true,
@@ -132,7 +135,8 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
     clipboardMaxHistory: Int = 100,
     enhancedToolbarItems: [EnhancedToolbarAction] = EnhancedToolbarAction.defaultItems,
     toolbarLeftAction: EnhancedToolbarAction = .menu,
-    toolbarRightAction: EnhancedToolbarAction = .dismiss
+    toolbarRightAction: EnhancedToolbarAction = .dismiss,
+    toolbarIconPointSize: Double = 16
   ) {
     self.enableCSkinEngine = enableCSkinEngine
     self.selectedSkinName = selectedSkinName.isEmpty ? "iOS26-T9" : selectedSkinName
@@ -152,6 +156,7 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
     self.enhancedToolbarItems = enhancedToolbarItems
     self.toolbarLeftAction = toolbarLeftAction
     self.toolbarRightAction = toolbarRightAction
+    self.toolbarIconPointSize = Self.clamp(toolbarIconPointSize, to: Self.toolbarIconPointSizeRange)
   }
 
   public init(from decoder: Decoder) throws {
@@ -175,7 +180,8 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
       clipboardMaxHistory: try c.decodeIfPresent(Int.self, forKey: .clipboardMaxHistory) ?? defaults.clipboardMaxHistory,
       enhancedToolbarItems: try c.decodeIfPresent([EnhancedToolbarAction].self, forKey: .enhancedToolbarItems) ?? defaults.enhancedToolbarItems,
       toolbarLeftAction: try c.decodeIfPresent(EnhancedToolbarAction.self, forKey: .toolbarLeftAction) ?? defaults.toolbarLeftAction,
-      toolbarRightAction: try c.decodeIfPresent(EnhancedToolbarAction.self, forKey: .toolbarRightAction) ?? defaults.toolbarRightAction
+      toolbarRightAction: try c.decodeIfPresent(EnhancedToolbarAction.self, forKey: .toolbarRightAction) ?? defaults.toolbarRightAction,
+      toolbarIconPointSize: try c.decodeIfPresent(Double.self, forKey: .toolbarIconPointSize) ?? defaults.toolbarIconPointSize
     )
   }
 
@@ -227,7 +233,8 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
       clipboardMaxHistory: clipboardMaxHistory,
       enhancedToolbarItems: enhancedToolbarItems,
       toolbarLeftAction: toolbarLeftAction,
-      toolbarRightAction: toolbarRightAction
+      toolbarRightAction: toolbarRightAction,
+      toolbarIconPointSize: toolbarIconPointSize
     )
   }
 
@@ -263,6 +270,7 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
     public static let enhancedToolbarItems = "smartinput.enhancedToolbarItems"
     public static let toolbarLeftAction = "smartinput.toolbarLeftAction"
     public static let toolbarRightAction = "smartinput.toolbarRightAction"
+    public static let toolbarIconPointSize = "smartinput.toolbarIconPointSize"
 
     public static let allKeys: [String] = [
       enableCSkinEngine,
@@ -283,6 +291,7 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
       enhancedToolbarItems,
       toolbarLeftAction,
       toolbarRightAction,
+      toolbarIconPointSize,
     ]
   }
 
@@ -338,6 +347,7 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
       .flatMap(EnhancedToolbarAction.init(rawValue:)) ?? defaults.toolbarLeftAction
     let toolbarRightAction = userDefaults.string(forKey: Keys.toolbarRightAction)
       .flatMap(EnhancedToolbarAction.init(rawValue:)) ?? defaults.toolbarRightAction
+    let toolbarIconPointSize = double(forKey: Keys.toolbarIconPointSize, default: defaults.toolbarIconPointSize)
 
     return SmartInputSettings(
       enableCSkinEngine: enableCSkinEngine,
@@ -357,7 +367,8 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
       clipboardMaxHistory: clipboardMax,
       enhancedToolbarItems: toolbarItems,
       toolbarLeftAction: toolbarLeftAction,
-      toolbarRightAction: toolbarRightAction
+      toolbarRightAction: toolbarRightAction,
+      toolbarIconPointSize: toolbarIconPointSize
     )
   }
 
@@ -384,6 +395,7 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
     userDefaults.set(clean.enhancedToolbarItems.map(\.rawValue), forKey: Keys.enhancedToolbarItems)
     userDefaults.set(clean.toolbarLeftAction.rawValue, forKey: Keys.toolbarLeftAction)
     userDefaults.set(clean.toolbarRightAction.rawValue, forKey: Keys.toolbarRightAction)
+    userDefaults.set(clean.toolbarIconPointSize, forKey: Keys.toolbarIconPointSize)
     lock.unlock()
 
     NotificationCenter.default.post(name: .smartInputSettingsDidChange, object: self)

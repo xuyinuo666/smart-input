@@ -65,9 +65,10 @@ mkdir -p "${CI_PRIMARY_REPOSITORY_PATH}/Resources/SharedSupport"
   zip -r SharedSupport.zip ./*
 ) && cp "${DST_PATH}/SharedSupport.zip" "${CI_PRIMARY_REPOSITORY_PATH}/Resources/SharedSupport/"
 
-# 内置方案：从 Release 直接下载预置方案包 wanxiang-mini（CC BY 4.0）
+# 内置方案：直接内置雾凇拼音（iDvel/rime-ice full.zip，含 rime_ice / t9 / melt_eng 及完整词库）
+# 保持输出文件名为 Resources/SharedSupport/wanxiang-mini.zip 以兼容现有 Xcode 工程与内置资源索引
 input_scheme_name=wanxiang-mini
-input_scheme_release_url="https://github.com/imfuxiao/${input_scheme_name}/releases/latest/download/${input_scheme_name}.zip"
+input_scheme_release_url="https://github.com/iDvel/rime-ice/releases/latest/download/full.zip"
 input_scheme_cache_zip=".deps/${input_scheme_name}.zip"
 
 if [ -z "${no_download}" ]; then

@@ -699,8 +699,10 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
   private weak var delegate: SmartInputSettingsDelegate?
   private var leftAction: EnhancedToolbarAction
   private var rightAction: EnhancedToolbarAction
+  private var iconPointSize: Double
   private var enabledItems: [EnhancedToolbarAction]
   private var disabledItems: [EnhancedToolbarAction]
+  private weak var iconSizeValueLabel: UILabel?
 
   public init(
     settingsStore: SmartInputSettingsStore = .shared,
@@ -711,6 +713,7 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     let loaded = settingsStore.load()
     self.leftAction = loaded.toolbarLeftAction
     self.rightAction = loaded.toolbarRightAction
+    self.iconPointSize = loaded.toolbarIconPointSize
     self.enabledItems = loaded.enhancedToolbarItems
     self.disabledItems = EnhancedToolbarAction.allCases.filter { !loaded.enhancedToolbarItems.contains($0) }
     super.init(style: .insetGrouped)
@@ -721,6 +724,7 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     let loaded = settingsStore.load()
     self.leftAction = loaded.toolbarLeftAction
     self.rightAction = loaded.toolbarRightAction
+    self.iconPointSize = loaded.toolbarIconPointSize
     self.enabledItems = loaded.enhancedToolbarItems
     self.disabledItems = EnhancedToolbarAction.allCases.filter { !loaded.enhancedToolbarItems.contains($0) }
     super.init(style: .insetGrouped)
@@ -738,7 +742,7 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
 
   public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
     switch section {
-    case 0: return 2
+    case 0: return 3
     case 1: return enabledItems.count
     default: return disabledItems.count
     }
@@ -761,6 +765,9 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
 
   public override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
     if indexPath.section == 0 {
+      if indexPath.row == 2 {
+        return makeIconSizeSliderCell()
+      }
       let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
       let action = indexPath.row == 0 ? leftAction : rightAction
       cell.textLabel?.text = indexPath.row == 0 ? "左侧按钮（原菜单位）" : "右侧按钮（原收起位）"
@@ -780,6 +787,7 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
   public override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     tableView.deselectRow(at: indexPath, animated: true)
     if indexPath.section == 0 {
+      guard indexPath.row < 2 else { return }
       presentSlotActionPicker(isLeft: indexPath.row == 0)
       return
     }
@@ -864,10 +872,61 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     saveItems()
   }
 
+  private func makeIconSizeSliderCell() -> UITableViewCell {
+    let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+    cell.selectionStyle = .none
+
+    let titleLabel = UILabel()
+    titleLabel.text = "左右按钮图标大小"
+    titleLabel.font = .systemFont(ofSize: 16)
+
+    let valueLabel = UILabel()
+    valueLabel.text = "\(Int(iconPointSize.rounded())) pt"
+    valueLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .medium)
+    valueLabel.textColor = .secondaryLabel
+    valueLabel.textAlignment = .right
+    iconSizeValueLabel = valueLabel
+
+    let headerRow = UIStackView(arrangedSubviews: [titleLabel, valueLabel])
+    headerRow.axis = .horizontal
+    headerRow.alignment = .center
+    headerRow.distribution = .fill
+
+    let slider = UISlider()
+    slider.minimumValue = Float(SmartInputSettings.toolbarIconPointSizeRange.lowerBound)
+    slider.maximumValue = Float(SmartInputSettings.toolbarIconPointSizeRange.upperBound)
+    slider.value = Float(iconPointSize)
+    slider.addTarget(self, action: #selector(handleIconSizeChanged(_:)), for: .valueChanged)
+
+    let stack = UIStackView(arrangedSubviews: [headerRow, slider])
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    stack.axis = .vertical
+    stack.spacing = 8
+
+    cell.contentView.addSubview(stack)
+    NSLayoutConstraint.activate([
+      stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 10),
+      stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -10),
+      stack.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
+      stack.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
+    ])
+    return cell
+  }
+
+  @objc private func handleIconSizeChanged(_ sender: UISlider) {
+    let stepped = Double(sender.value.rounded())
+    sender.value = Float(stepped)
+    guard stepped != iconPointSize else { return }
+    iconPointSize = stepped
+    iconSizeValueLabel?.text = "\(Int(stepped)) pt"
+    saveItems()
+  }
+
   private func saveItems() {
     let updated = settingsStore.update {
       $0.toolbarLeftAction = leftAction
       $0.toolbarRightAction = rightAction
+      $0.toolbarIconPointSize = iconPointSize
       $0.enhancedToolbarItems = enabledItems
     }
     delegate?.smartInputSettingsDidChange(updated)

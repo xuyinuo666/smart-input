@@ -138,9 +138,9 @@ public final class ClipboardHistoryPanelView: UIView {
     addSubview(emptyLabel)
 
     NSLayoutConstraint.activate([
-      headerBar.topAnchor.constraint(equalTo: topAnchor),
-      headerBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-      headerBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+      headerBar.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+      headerBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+      headerBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
       headerBar.heightAnchor.constraint(equalToConstant: 40),
 
       backButton.leadingAnchor.constraint(equalTo: headerBar.leadingAnchor, constant: 10),

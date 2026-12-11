@@ -1013,7 +1013,8 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     return CSkinCustomToolbarButton(
       systemImageName: action.systemImageName,
       tintColorHex: tintHex,
-      accessibilityLabel: action.displayName
+      accessibilityLabel: action.displayName,
+      iconPointSize: settings.toolbarIconPointSize
     )
   }
 

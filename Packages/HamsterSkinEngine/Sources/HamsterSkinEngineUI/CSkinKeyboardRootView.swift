@@ -8,11 +8,18 @@ public struct CSkinCustomToolbarButton: Equatable, Sendable {
   public var systemImageName: String
   public var tintColorHex: String?
   public var accessibilityLabel: String
+  public var iconPointSize: Double
 
-  public init(systemImageName: String, tintColorHex: String? = nil, accessibilityLabel: String) {
+  public init(
+    systemImageName: String,
+    tintColorHex: String? = nil,
+    accessibilityLabel: String,
+    iconPointSize: Double = 16
+  ) {
     self.systemImageName = systemImageName
     self.tintColorHex = tintColorHex
     self.accessibilityLabel = accessibilityLabel
+    self.iconPointSize = iconPointSize
   }
 }
 
@@ -383,14 +390,14 @@ public final class CSkinKeyboardRootView: UIView {
     let defaultTint = isDark
       ? UIColor(white: 0.78, alpha: 1.0)
       : UIColor(red: 0x5A / 255.0, green: 0x60 / 255.0, blue: 0x6B / 255.0, alpha: 1.0)
-    let symbolCfg = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
-
     func apply(_ config: CSkinCustomToolbarButton?, to button: UIButton, hiddenYamlNames: [String]) {
       if let cfg = config {
         if button.superview !== toolbarContainer {
           toolbarContainer.addSubview(button)
         }
         button.isHidden = false
+        let clampedSize = CGFloat(min(max(cfg.iconPointSize, 12), 28))
+        let symbolCfg = UIImage.SymbolConfiguration(pointSize: clampedSize, weight: .regular)
         button.setImage(UIImage(systemName: cfg.systemImageName, withConfiguration: symbolCfg), for: .normal)
         if let hex = cfg.tintColorHex, let parsed = CSkinColor(hexString: hex) {
           button.tintColor = parsed.uiColor

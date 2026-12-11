@@ -43,7 +43,10 @@ public struct PanelTheme {
   }
 
   public var barBackgroundColor: UIColor {
-    UIColor { traits in
+    if isTransparentBackground {
+      return .clear
+    }
+    return UIColor { traits in
       if traits.userInterfaceStyle == .dark {
         return UIColor(white: 1.0, alpha: 0.07)
       } else {

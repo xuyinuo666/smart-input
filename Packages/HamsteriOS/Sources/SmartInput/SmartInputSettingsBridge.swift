@@ -141,7 +141,7 @@ public final class SmartInputSettingsBridge: SmartInputSettingsDelegate {
       let effectiveGrammarEnabled = settings.enableSentenceGrammarPrediction && octagramManager.isInstalled(in: rimeDir)
       try? octagramManager.applyPatchToSchemas(
         in: rimeDir,
-        schemaIDs: ["t9", "wanxiang", "wanxiang_t9", "wanxiang_t9i"],
+        schemaIDs: ["t9", "rime_ice", "wanxiang", "wanxiang_t9", "wanxiang_t9i"],
         enabled: effectiveGrammarEnabled
       )
       try? FileManager.syncSandboxUserDataDirectoryToAppGroup(override: true)
