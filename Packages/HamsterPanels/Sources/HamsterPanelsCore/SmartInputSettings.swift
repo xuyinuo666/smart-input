@@ -2,6 +2,7 @@ import Foundation
 
 /// Actions available on the SmartInput enhanced keyboard toolbar.
 public enum EnhancedToolbarAction: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
+  case menu
   case clipboard
   case phrases
   case emoji
@@ -24,6 +25,7 @@ public enum EnhancedToolbarAction: String, Codable, CaseIterable, Equatable, Has
 
   public var displayName: String {
     switch self {
+    case .menu: return "工具菜单"
     case .clipboard: return "剪贴板"
     case .phrases: return "常用语"
     case .emoji: return "表情"
@@ -37,6 +39,7 @@ public enum EnhancedToolbarAction: String, Codable, CaseIterable, Equatable, Has
 
   public var systemImageName: String {
     switch self {
+    case .menu: return "line.3.horizontal"
     case .clipboard: return "doc.on.clipboard"
     case .phrases: return "text.bubble"
     case .emoji: return "face.smiling"
@@ -44,7 +47,7 @@ public enum EnhancedToolbarAction: String, Codable, CaseIterable, Equatable, Has
     case .predictionToggle: return "wand.and.stars"
     case .skinSwitch: return "paintbrush"
     case .keyboardHeight: return "arrow.up.and.down"
-    case .dismiss: return "keyboard.chevron.compact.down"
+    case .dismiss: return "chevron.down"
     }
   }
 }
@@ -99,6 +102,10 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
 
   /// Ordered actions shown in the SmartInput enhanced toolbar.
   public var enhancedToolbarItems: [EnhancedToolbarAction]
+  /// Action displayed on the left slot of the CSkin idle toolbar (replaces the default `≡` menu button).
+  public var toolbarLeftAction: EnhancedToolbarAction
+  /// Action displayed on the right slot of the CSkin idle toolbar (replaces the default `⌄` dismiss button).
+  public var toolbarRightAction: EnhancedToolbarAction
 
   // MARK: - Bounds
 
@@ -123,7 +130,9 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
     enablePasteBanner: Bool = true,
     enableOTPExtraction: Bool = true,
     clipboardMaxHistory: Int = 100,
-    enhancedToolbarItems: [EnhancedToolbarAction] = EnhancedToolbarAction.defaultItems
+    enhancedToolbarItems: [EnhancedToolbarAction] = EnhancedToolbarAction.defaultItems,
+    toolbarLeftAction: EnhancedToolbarAction = .menu,
+    toolbarRightAction: EnhancedToolbarAction = .dismiss
   ) {
     self.enableCSkinEngine = enableCSkinEngine
     self.selectedSkinName = selectedSkinName.isEmpty ? "iOS26-T9" : selectedSkinName
@@ -141,6 +150,8 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
     self.enableOTPExtraction = enableOTPExtraction
     self.clipboardMaxHistory = Self.clamp(clipboardMaxHistory, to: Self.clipboardMaxHistoryRange)
     self.enhancedToolbarItems = enhancedToolbarItems
+    self.toolbarLeftAction = toolbarLeftAction
+    self.toolbarRightAction = toolbarRightAction
   }
 
   public init(from decoder: Decoder) throws {
@@ -162,7 +173,9 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
       enablePasteBanner: try c.decodeIfPresent(Bool.self, forKey: .enablePasteBanner) ?? defaults.enablePasteBanner,
       enableOTPExtraction: try c.decodeIfPresent(Bool.self, forKey: .enableOTPExtraction) ?? defaults.enableOTPExtraction,
       clipboardMaxHistory: try c.decodeIfPresent(Int.self, forKey: .clipboardMaxHistory) ?? defaults.clipboardMaxHistory,
-      enhancedToolbarItems: try c.decodeIfPresent([EnhancedToolbarAction].self, forKey: .enhancedToolbarItems) ?? defaults.enhancedToolbarItems
+      enhancedToolbarItems: try c.decodeIfPresent([EnhancedToolbarAction].self, forKey: .enhancedToolbarItems) ?? defaults.enhancedToolbarItems,
+      toolbarLeftAction: try c.decodeIfPresent(EnhancedToolbarAction.self, forKey: .toolbarLeftAction) ?? defaults.toolbarLeftAction,
+      toolbarRightAction: try c.decodeIfPresent(EnhancedToolbarAction.self, forKey: .toolbarRightAction) ?? defaults.toolbarRightAction
     )
   }
 
@@ -212,7 +225,9 @@ public struct SmartInputSettings: Codable, Equatable, Sendable {
       enablePasteBanner: enablePasteBanner,
       enableOTPExtraction: enableOTPExtraction,
       clipboardMaxHistory: clipboardMaxHistory,
-      enhancedToolbarItems: enhancedToolbarItems
+      enhancedToolbarItems: enhancedToolbarItems,
+      toolbarLeftAction: toolbarLeftAction,
+      toolbarRightAction: toolbarRightAction
     )
   }
 
@@ -246,6 +261,8 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
     public static let enableOTPExtraction = "smartinput.enableOTPExtraction"
     public static let clipboardMaxHistory = "smartinput.clipboardMaxHistory"
     public static let enhancedToolbarItems = "smartinput.enhancedToolbarItems"
+    public static let toolbarLeftAction = "smartinput.toolbarLeftAction"
+    public static let toolbarRightAction = "smartinput.toolbarRightAction"
 
     public static let allKeys: [String] = [
       enableCSkinEngine,
@@ -264,6 +281,8 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
       enableOTPExtraction,
       clipboardMaxHistory,
       enhancedToolbarItems,
+      toolbarLeftAction,
+      toolbarRightAction,
     ]
   }
 
@@ -315,6 +334,11 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
       toolbarItems = defaults.enhancedToolbarItems
     }
 
+    let toolbarLeftAction = userDefaults.string(forKey: Keys.toolbarLeftAction)
+      .flatMap(EnhancedToolbarAction.init(rawValue:)) ?? defaults.toolbarLeftAction
+    let toolbarRightAction = userDefaults.string(forKey: Keys.toolbarRightAction)
+      .flatMap(EnhancedToolbarAction.init(rawValue:)) ?? defaults.toolbarRightAction
+
     return SmartInputSettings(
       enableCSkinEngine: enableCSkinEngine,
       selectedSkinName: selectedSkinName,
@@ -331,7 +355,9 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
       enablePasteBanner: pasteBanner,
       enableOTPExtraction: otpExtraction,
       clipboardMaxHistory: clipboardMax,
-      enhancedToolbarItems: toolbarItems
+      enhancedToolbarItems: toolbarItems,
+      toolbarLeftAction: toolbarLeftAction,
+      toolbarRightAction: toolbarRightAction
     )
   }
 
@@ -356,6 +382,8 @@ public final class SmartInputSettingsStore: @unchecked Sendable {
     userDefaults.set(clean.enableOTPExtraction, forKey: Keys.enableOTPExtraction)
     userDefaults.set(clean.clipboardMaxHistory, forKey: Keys.clipboardMaxHistory)
     userDefaults.set(clean.enhancedToolbarItems.map(\.rawValue), forKey: Keys.enhancedToolbarItems)
+    userDefaults.set(clean.toolbarLeftAction.rawValue, forKey: Keys.toolbarLeftAction)
+    userDefaults.set(clean.toolbarRightAction.rawValue, forKey: Keys.toolbarRightAction)
     lock.unlock()
 
     NotificationCenter.default.post(name: .smartInputSettingsDidChange, object: self)

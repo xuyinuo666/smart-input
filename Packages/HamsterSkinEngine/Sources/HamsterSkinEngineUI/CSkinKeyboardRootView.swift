@@ -3,6 +3,19 @@ import Foundation
 import HamsterSkinEngineCore
 import UIKit
 
+/// Descriptor for a customizable native `UIButton` mounted in the CSkin idle toolbar (left or right slot).
+public struct CSkinCustomToolbarButton: Equatable, Sendable {
+  public var systemImageName: String
+  public var tintColorHex: String?
+  public var accessibilityLabel: String
+
+  public init(systemImageName: String, tintColorHex: String? = nil, accessibilityLabel: String) {
+    self.systemImageName = systemImageName
+    self.tintColorHex = tintColorHex
+    self.accessibilityLabel = accessibilityLabel
+  }
+}
+
 /// Full UIKit Schema v2 `.cskin` keyboard renderer.
 ///
 /// Key guarantees:
@@ -132,6 +145,24 @@ public final class CSkinKeyboardRootView: UIView {
   private var currentT9PinyinSyllables: [String] = []
   private var isShowingCandidatesOverlay = false
   private var lastNotifiedHeight: CGFloat = 0
+
+  // Customizable native UIButton toolbar slots (large effortless hit area + customizable icon/action)
+  private var customLeftToolbarConfig: CSkinCustomToolbarButton?
+  private var customRightToolbarConfig: CSkinCustomToolbarButton?
+  private var onTapCustomLeftToolbar: (() -> Void)?
+  private var onTapCustomRightToolbar: (() -> Void)?
+  private lazy var customLeftToolbarButton: UIButton = {
+    let btn = UIButton(type: .system)
+    btn.backgroundColor = .clear
+    btn.addTarget(self, action: #selector(handleTapCustomLeftToolbar), for: .touchUpInside)
+    return btn
+  }()
+  private lazy var customRightToolbarButton: UIButton = {
+    let btn = UIButton(type: .system)
+    btn.backgroundColor = .clear
+    btn.addTarget(self, action: #selector(handleTapCustomRightToolbar), for: .touchUpInside)
+    return btn
+  }()
 
   // MARK: - Initialization
 
@@ -322,6 +353,108 @@ public final class CSkinKeyboardRootView: UIView {
     toolbarContainer.isHidden = filterVisible || showCandidates
   }
 
+  /// Configures customizable native `UIButton`s for the left and right slots of the idle toolbar
+  /// (replacing the small YAML `toolbarMenuBtn` / `toolbarDismissBtn` with large, effortless hit targets
+  /// and user-selected icons/actions).
+  public func setCustomToolbarButtons(
+    left: CSkinCustomToolbarButton?,
+    right: CSkinCustomToolbarButton?,
+    onTapLeft: (() -> Void)?,
+    onTapRight: (() -> Void)?
+  ) {
+    customLeftToolbarConfig = left
+    customRightToolbarConfig = right
+    onTapCustomLeftToolbar = onTapLeft
+    onTapCustomRightToolbar = onTapRight
+    syncCustomToolbarButtons()
+    setNeedsLayout()
+  }
+
+  @objc private func handleTapCustomLeftToolbar() {
+    onTapCustomLeftToolbar?()
+  }
+
+  @objc private func handleTapCustomRightToolbar() {
+    onTapCustomRightToolbar?()
+  }
+
+  private func syncCustomToolbarButtons() {
+    let isDark = (appearance == .dark)
+    let defaultTint = isDark
+      ? UIColor(white: 0.78, alpha: 1.0)
+      : UIColor(red: 0x5A / 255.0, green: 0x60 / 255.0, blue: 0x6B / 255.0, alpha: 1.0)
+    let symbolCfg = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+
+    func apply(_ config: CSkinCustomToolbarButton?, to button: UIButton, hiddenYamlNames: [String]) {
+      if let cfg = config {
+        if button.superview !== toolbarContainer {
+          toolbarContainer.addSubview(button)
+        }
+        button.isHidden = false
+        button.setImage(UIImage(systemName: cfg.systemImageName, withConfiguration: symbolCfg), for: .normal)
+        if let hex = cfg.tintColorHex, let parsed = CSkinColor.parse(hex) {
+          button.tintColor = parsed.uiColor
+        } else {
+          button.tintColor = defaultTint
+        }
+        button.accessibilityLabel = cfg.accessibilityLabel
+        toolbarContainer.bringSubviewToFront(button)
+        for name in hiddenYamlNames {
+          buttonView(named: name)?.isHidden = true
+        }
+      } else {
+        button.isHidden = true
+        button.removeFromSuperview()
+        for name in hiddenYamlNames {
+          buttonView(named: name)?.isHidden = false
+        }
+      }
+    }
+
+    apply(customLeftToolbarConfig, to: customLeftToolbarButton, hiddenYamlNames: ["toolbarMenuBtn"])
+    apply(customRightToolbarConfig, to: customRightToolbarButton, hiddenYamlNames: ["toolbarDismissBtn"])
+  }
+
+  private func layoutCustomToolbarButtons() {
+    let tbBounds = toolbarContainer.bounds
+    guard tbBounds.width > 0, tbBounds.height > 0 else { return }
+
+    // On T9 (`toolbarHeight == 84`), the bottom 52pt is the visual toolbar row while the full 84pt
+    // height is tappable. Offset the icon downward so it aligns with the 52pt row while keeping the
+    // full top-left / top-right 96x84pt area responsive on the first tap.
+    let topStripOffset = max(0, tbBounds.height - 52)
+    let hasRightPill = buttonView(named: "toolbarPinyinPillBtn") != nil
+    let leftWidth: CGFloat = min(96, tbBounds.width * 0.28)
+    let rightWidth: CGFloat = hasRightPill ? min(58, tbBounds.width * 0.16) : min(96, tbBounds.width * 0.28)
+
+    if !customLeftToolbarButton.isHidden {
+      customLeftToolbarButton.frame = CGRect(x: 0, y: 0, width: leftWidth, height: tbBounds.height)
+      customLeftToolbarButton.contentHorizontalAlignment = .left
+      customLeftToolbarButton.contentVerticalAlignment = .center
+      var cfg = UIButton.Configuration.plain()
+      cfg.image = customLeftToolbarButton.image(for: .normal)
+      cfg.baseForegroundColor = customLeftToolbarButton.tintColor
+      cfg.contentInsets = NSDirectionalEdgeInsets(top: topStripOffset, leading: 20, bottom: 0, trailing: 0)
+      customLeftToolbarButton.configuration = cfg
+    }
+
+    if !customRightToolbarButton.isHidden {
+      customRightToolbarButton.frame = CGRect(
+        x: tbBounds.width - rightWidth,
+        y: 0,
+        width: rightWidth,
+        height: tbBounds.height
+      )
+      customRightToolbarButton.contentHorizontalAlignment = .right
+      customRightToolbarButton.contentVerticalAlignment = .center
+      var cfg = UIButton.Configuration.plain()
+      cfg.image = customRightToolbarButton.image(for: .normal)
+      cfg.baseForegroundColor = customRightToolbarButton.tintColor
+      cfg.contentInsets = NSDirectionalEdgeInsets(top: topStripOffset, leading: 0, bottom: 0, trailing: 20)
+      customRightToolbarButton.configuration = cfg
+    }
+  }
+
   /// Purges cached sprite images, decoded YAML layouts, and sprite atlases under memory pressure
   /// (wire from `UIInputViewController.didReceiveMemoryWarning()`).
   public func purgeMemoryCaches() {
@@ -422,6 +555,7 @@ public final class CSkinKeyboardRootView: UIView {
       layout: layout,
       scale: scale
     )
+    layoutCustomToolbarButtons()
   }
 
   private func notifyPreferredHeightIfChanged() {
@@ -489,6 +623,7 @@ public final class CSkinKeyboardRootView: UIView {
     // Toolbar area
     installRegionBackground(regionStyle: layout.toolbarStyle, in: toolbarContainer, layout: layout)
     buildCellViews(for: layout.toolbarLayout, in: toolbarContainer, layout: layout)
+    syncCustomToolbarButtons()
 
     // Horizontal candidates overlay
     installRegionBackground(regionStyle: layout.horizontalCandidatesStyle, in: horizontalCandidatesContainer, layout: layout)

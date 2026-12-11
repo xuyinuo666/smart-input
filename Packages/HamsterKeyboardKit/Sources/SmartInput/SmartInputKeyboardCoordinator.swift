@@ -691,6 +691,8 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
   public func handleEnhancedToolbarAction(_ action: EnhancedToolbarAction) {
     switch action {
+    case .menu:
+      presentQuickMenu(mode: .menu)
     case .clipboard:
       presentClipboardHistoryPanel()
     case .phrases:
@@ -714,6 +716,9 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       settings = settingsStore.update { $0.enableNextWordPrediction.toggle() }
       if !settings.enableNextWordPrediction {
         clearPredictions()
+      }
+      if let skinView = skinRootView {
+        syncCustomToolbarButtons(on: skinView)
       }
       dismissActiveOverlay()
     case .skinSwitch:
@@ -1000,6 +1005,35 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       return 15
     }()
     root.preeditFontSizeOverride = max(15, configuredCodingSize, scaledFromCandidate)
+    syncCustomToolbarButtons(on: root)
+  }
+
+  private func makeToolbarButtonDescriptor(for action: EnhancedToolbarAction) -> CSkinCustomToolbarButton {
+    let tintHex: String? = (action == .predictionToggle && settings.enableNextWordPrediction) ? "#007AFF" : nil
+    return CSkinCustomToolbarButton(
+      systemImageName: action.systemImageName,
+      tintColorHex: tintHex,
+      accessibilityLabel: action.displayName
+    )
+  }
+
+  private func syncCustomToolbarButtons(on root: CSkinKeyboardRootView) {
+    let leftAction = settings.toolbarLeftAction
+    let rightAction = settings.toolbarRightAction
+    root.setCustomToolbarButtons(
+      left: makeToolbarButtonDescriptor(for: leftAction),
+      right: makeToolbarButtonDescriptor(for: rightAction),
+      onTapLeft: { [weak self] in
+        guard let self = self else { return }
+        self.controller?.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
+        self.handleToolbarAction(self.settings.toolbarLeftAction)
+      },
+      onTapRight: { [weak self] in
+        guard let self = self else { return }
+        self.controller?.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
+        self.handleToolbarAction(self.settings.toolbarRightAction)
+      }
+    )
   }
 
   private func teardownCSkinView() {

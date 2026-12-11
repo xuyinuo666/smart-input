@@ -697,6 +697,8 @@ public final class SmartInputPhraseEditorViewController: UITableViewController {
 public final class SmartInputToolbarConfigViewController: UITableViewController {
   private let settingsStore: SmartInputSettingsStore
   private weak var delegate: SmartInputSettingsDelegate?
+  private var leftAction: EnhancedToolbarAction
+  private var rightAction: EnhancedToolbarAction
   private var enabledItems: [EnhancedToolbarAction]
   private var disabledItems: [EnhancedToolbarAction]
 
@@ -706,50 +708,82 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
   ) {
     self.settingsStore = settingsStore
     self.delegate = delegate
-    let current = settingsStore.load().enhancedToolbarItems
-    self.enabledItems = current
-    self.disabledItems = EnhancedToolbarAction.allCases.filter { !current.contains($0) }
+    let loaded = settingsStore.load()
+    self.leftAction = loaded.toolbarLeftAction
+    self.rightAction = loaded.toolbarRightAction
+    self.enabledItems = loaded.enhancedToolbarItems
+    self.disabledItems = EnhancedToolbarAction.allCases.filter { !loaded.enhancedToolbarItems.contains($0) }
     super.init(style: .insetGrouped)
   }
 
   public required init?(coder: NSCoder) {
     self.settingsStore = .shared
-    let current = settingsStore.load().enhancedToolbarItems
-    self.enabledItems = current
-    self.disabledItems = EnhancedToolbarAction.allCases.filter { !current.contains($0) }
+    let loaded = settingsStore.load()
+    self.leftAction = loaded.toolbarLeftAction
+    self.rightAction = loaded.toolbarRightAction
+    self.enabledItems = loaded.enhancedToolbarItems
+    self.disabledItems = EnhancedToolbarAction.allCases.filter { !loaded.enhancedToolbarItems.contains($0) }
     super.init(style: .insetGrouped)
   }
 
   public override func viewDidLoad() {
     super.viewDidLoad()
-    title = "增强工具栏配置"
+    title = "工具栏按钮与位置"
     navigationItem.rightBarButtonItem = editButtonItem
   }
 
   public override func numberOfSections(in tableView: UITableView) -> Int {
-    2
+    3
   }
 
   public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-    section == 0 ? enabledItems.count : disabledItems.count
+    switch section {
+    case 0: return 2
+    case 1: return enabledItems.count
+    default: return disabledItems.count
+    }
   }
 
   public override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-    section == 0 ? "已启用（点击编辑可拖拽排序）" : "未启用（点击添加）"
+    switch section {
+    case 0: return "键盘顶部左右按钮（点击更换外观与功能）"
+    case 1: return "快捷菜单内按钮（点击编辑可拖拽排序）"
+    default: return "未启用菜单按钮（点击添加）"
+    }
+  }
+
+  public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+    if section == 0 {
+      return "修改后立即生效：键盘左上角（原菜单按钮）和右上角（原收起按钮）会切换为所选按钮的图标与功能。"
+    }
+    return nil
   }
 
   public override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    let action = indexPath.section == 0 ? enabledItems[indexPath.row] : disabledItems[indexPath.row]
+    if indexPath.section == 0 {
+      let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+      let action = indexPath.row == 0 ? leftAction : rightAction
+      cell.textLabel?.text = indexPath.row == 0 ? "左侧按钮（原菜单位）" : "右侧按钮（原收起位）"
+      cell.detailTextLabel?.text = action.displayName
+      cell.imageView?.image = UIImage(systemName: action.systemImageName)
+      cell.accessoryType = .disclosureIndicator
+      return cell
+    }
+    let action = indexPath.section == 1 ? enabledItems[indexPath.row] : disabledItems[indexPath.row]
     let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
     cell.textLabel?.text = action.displayName
     cell.imageView?.image = UIImage(systemName: action.systemImageName)
-    cell.accessoryType = indexPath.section == 0 ? .checkmark : .none
+    cell.accessoryType = indexPath.section == 1 ? .checkmark : .none
     return cell
   }
 
   public override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     tableView.deselectRow(at: indexPath, animated: true)
     if indexPath.section == 0 {
+      presentSlotActionPicker(isLeft: indexPath.row == 0)
+      return
+    }
+    if indexPath.section == 1 {
       let item = enabledItems.remove(at: indexPath.row)
       disabledItems.append(item)
     } else {
@@ -760,8 +794,33 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     tableView.reloadData()
   }
 
+  private func presentSlotActionPicker(isLeft: Bool) {
+    let title = isLeft ? "选择左侧按钮功能" : "选择右侧按钮功能"
+    let current = isLeft ? leftAction : rightAction
+    let sheet = UIAlertController(title: title, message: "保存后键盘对应位置的按钮图标和功能会立即切换", preferredStyle: .actionSheet)
+    for action in EnhancedToolbarAction.allCases {
+      let label = action == current ? "✓ \(action.displayName)" : action.displayName
+      sheet.addAction(UIAlertAction(title: label, style: .default) { [weak self] _ in
+        guard let self = self else { return }
+        if isLeft {
+          self.leftAction = action
+        } else {
+          self.rightAction = action
+        }
+        self.saveItems()
+        self.tableView.reloadSections(IndexSet(integer: 0), with: .automatic)
+      })
+    }
+    sheet.addAction(UIAlertAction(title: "取消", style: .cancel))
+    if let pop = sheet.popoverPresentationController {
+      pop.sourceView = view
+      pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+    }
+    present(sheet, animated: true)
+  }
+
   public override func tableView(_ tableView: UITableView, canMoveRowAt indexPath: IndexPath) -> Bool {
-    indexPath.section == 0
+    indexPath.section == 1
   }
 
   public override func tableView(
@@ -783,8 +842,8 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     targetIndexPathForMoveFromRowAt sourceIndexPath: IndexPath,
     toProposedIndexPath proposedDestinationIndexPath: IndexPath
   ) -> IndexPath {
-    if proposedDestinationIndexPath.section != 0 {
-      return IndexPath(row: max(0, enabledItems.count - 1), section: 0)
+    if proposedDestinationIndexPath.section != 1 {
+      return IndexPath(row: max(0, enabledItems.count - 1), section: 1)
     }
     return proposedDestinationIndexPath
   }
@@ -794,8 +853,8 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
     moveRowAt sourceIndexPath: IndexPath,
     to destinationIndexPath: IndexPath
   ) {
-    guard sourceIndexPath.section == 0,
-          destinationIndexPath.section == 0,
+    guard sourceIndexPath.section == 1,
+          destinationIndexPath.section == 1,
           enabledItems.indices.contains(sourceIndexPath.row),
           enabledItems.indices.contains(destinationIndexPath.row) else {
       return
@@ -806,7 +865,11 @@ public final class SmartInputToolbarConfigViewController: UITableViewController 
   }
 
   private func saveItems() {
-    let updated = settingsStore.update { $0.enhancedToolbarItems = enabledItems }
+    let updated = settingsStore.update {
+      $0.toolbarLeftAction = leftAction
+      $0.toolbarRightAction = rightAction
+      $0.enhancedToolbarItems = enabledItems
+    }
     delegate?.smartInputSettingsDidChange(updated)
   }
 }

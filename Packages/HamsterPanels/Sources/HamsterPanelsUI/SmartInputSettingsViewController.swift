@@ -330,8 +330,8 @@ public final class SmartInputSettingsViewController: UITableViewController {
 
     case .toolbar:
       let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
-      cell.textLabel?.text = "工具栏按钮与排序"
-      cell.detailTextLabel?.text = "已启用 \(settings.enhancedToolbarItems.count) 项"
+      cell.textLabel?.text = "工具栏按钮与位置"
+      cell.detailTextLabel?.text = "左:\(settings.toolbarLeftAction.displayName) · 右:\(settings.toolbarRightAction.displayName)"
       cell.accessoryType = .disclosureIndicator
       return cell
 
