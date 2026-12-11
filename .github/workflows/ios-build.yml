@@ -48,6 +48,35 @@ jobs:
             echo "No macOS-testable pure-Swift local packages found; skipping."
           fi
 
+      - name: Run iOS Simulator UIKit Tests (HamsterSkinEngine)
+        run: |
+          set -euo pipefail
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          preferred = []
+          fallback = []
+          for rt, devs in sorted(data.items(), reverse=True):
+              if "iOS" not in rt:
+                  continue
+              for d in devs:
+                  if not d.get("isAvailable"):
+                      continue
+                  if "iPhone 17 Pro Max" in d["name"] or "iPhone 16 Pro Max" in d["name"]:
+                      preferred.append(d["udid"])
+                  elif "iPhone" in d["name"]:
+                      fallback.append(d["udid"])
+          print((preferred + fallback)[0])
+          ')
+          echo "Running HamsterSkinEngine UIKit tests on iOS Simulator UDID=$SIM_UDID"
+          (cd Packages/HamsterSkinEngine && \
+            SCHEME=$(xcodebuild -list -json | python3 -c 'import json,sys; s=json.load(sys.stdin).get("workspace",{}).get("schemes",[]); print("HamsterSkinEngine-Package" if "HamsterSkinEngine-Package" in s else (s[0] if s else "HamsterSkinEngine"))') && \
+            echo "Resolved SwiftPM test scheme: $SCHEME" && \
+            xcodebuild test \
+              -scheme "$SCHEME" \
+              -destination "platform=iOS Simulator,id=${SIM_UDID}" \
+              -only-testing:HamsterSkinEngineCoreTests/CSkinToolbarAndEnterUIKitTests)
+
       - name: Cache SwiftPM SourcePackages
         uses: actions/cache@v4
         with:

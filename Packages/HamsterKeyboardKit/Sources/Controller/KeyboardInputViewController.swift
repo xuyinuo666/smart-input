@@ -77,6 +77,14 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
 
   override open func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    // Disable system edge-gate delays once `view.window` is attached so left/right toolbar buttons
+    // near curved screen edges respond reliably on the very first tap.
+    view.window?.gestureRecognizers?.forEach {
+      $0.delaysTouchesBegan = false
+    }
+    view.superview?.gestureRecognizers?.forEach {
+      $0.delaysTouchesBegan = false
+    }
 //    viewWillHandleDictationResult()
   }
 
@@ -953,6 +961,7 @@ private extension KeyboardInputViewController {
             candidates: self.rimeContext.suggestions
           )
           self.textDocumentProxy.setMarkedText(markedText, selectedRange: NSMakeRange(markedText.utf16.count, 0))
+          self.smartInputCoordinator.handleMarkedTextUpdated(isEmpty: markedText.isEmpty)
         }
       }
       .store(in: &cancellables)

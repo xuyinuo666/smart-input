@@ -23,6 +23,123 @@ public struct CSkinCustomToolbarButton: Equatable, Sendable {
   }
 }
 
+/// Lightweight, zero-churn direct-touch button for the left/right CSkin toolbar slots.
+/// Avoids `UIButton.Configuration` mid-touch layout invalidation on iOS 26/27 and tolerates
+/// thumb roll near curved screen edges so every single tap fires reliably on the first try.
+public final class CSkinToolbarTapButton: UIView {
+  public enum HorizontalAlignment {
+    case left
+    case right
+  }
+
+  public var onTap: (() -> Void)?
+  public var onPressFeedback: (() -> Void)?
+
+  public var horizontalAlignment: HorizontalAlignment = .left {
+    didSet {
+      if oldValue != horizontalAlignment { setNeedsLayout() }
+    }
+  }
+  public var topContentInset: CGFloat = 0 {
+    didSet {
+      if abs(oldValue - topContentInset) > 0.25 { setNeedsLayout() }
+    }
+  }
+  public var horizontalEdgeInset: CGFloat = 20 {
+    didSet {
+      if abs(oldValue - horizontalEdgeInset) > 0.25 { setNeedsLayout() }
+    }
+  }
+
+  private let iconImageView = UIImageView(frame: .zero)
+  private var isTrackingTouch = false
+
+  public override init(frame: CGRect) {
+    super.init(frame: frame)
+    isOpaque = false
+    backgroundColor = .clear
+    isUserInteractionEnabled = true
+    isMultipleTouchEnabled = false
+    isExclusiveTouch = false
+    isAccessibilityElement = true
+    accessibilityTraits = .button
+
+    iconImageView.isUserInteractionEnabled = false
+    iconImageView.contentMode = .center
+    addSubview(iconImageView)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  public var iconFrame: CGRect {
+    iconImageView.frame
+  }
+
+  public func configure(image: UIImage?, tintColor: UIColor, accessibilityLabel: String) {
+    iconImageView.image = image?.withRenderingMode(.alwaysTemplate)
+    iconImageView.tintColor = tintColor
+    self.accessibilityLabel = accessibilityLabel
+    setNeedsLayout()
+  }
+
+  public override func layoutSubviews() {
+    super.layoutSubviews()
+    let rowTop = min(max(0, topContentInset), max(0, bounds.height - 28))
+    let rowHeight = max(24, bounds.height - rowTop)
+    let iconSize = iconImageView.image?.size ?? CGSize(width: 20, height: 20)
+    let boxW = max(24, ceil(iconSize.width))
+    let boxH = max(24, ceil(iconSize.height))
+    let x: CGFloat = (horizontalAlignment == .left)
+      ? horizontalEdgeInset
+      : max(0, bounds.width - horizontalEdgeInset - boxW)
+    let y: CGFloat = rowTop + (rowHeight - boxH) / 2.0
+    iconImageView.frame = CGRect(x: x, y: y, width: boxW, height: boxH)
+  }
+
+  public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    guard !isHidden, alpha > 0.01, bounds.width > 0, bounds.height > 0 else { return false }
+    return bounds.insetBy(dx: -16, dy: -16).contains(point)
+  }
+
+  public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+    isTrackingTouch = true
+    iconImageView.alpha = 0.35
+    onPressFeedback?()
+  }
+
+  public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+    guard isTrackingTouch, let pt = touches.first?.location(in: self) else { return }
+    let inside = bounds.insetBy(dx: -44, dy: -44).contains(pt)
+    iconImageView.alpha = inside ? 0.35 : 1.0
+  }
+
+  public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+    defer {
+      isTrackingTouch = false
+      iconImageView.alpha = 1.0
+    }
+    guard isTrackingTouch else { return }
+    if let pt = touches.first?.location(in: self), !bounds.insetBy(dx: -44, dy: -44).contains(pt) {
+      return
+    }
+    onTap?()
+  }
+
+  public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+    isTrackingTouch = false
+    iconImageView.alpha = 1.0
+  }
+
+  /// Direct programmatic tap helper for automated UIKit verification tests.
+  public func triggerTapForTesting() {
+    onPressFeedback?()
+    onTap?()
+  }
+}
+
 /// Full UIKit Schema v2 `.cskin` keyboard renderer.
 ///
 /// Key guarantees:
@@ -124,6 +241,14 @@ public final class CSkinKeyboardRootView: UIView {
     t9PinyinStripViews.first
   }
 
+  public var leftToolbarButtonView: CSkinToolbarTapButton {
+    customLeftToolbarButton
+  }
+
+  public var rightToolbarButtonView: CSkinToolbarTapButton {
+    customRightToolbarButton
+  }
+
   // MARK: - Region Containers & Overlays
 
   private let assetCache = CSkinAssetCache()
@@ -153,21 +278,33 @@ public final class CSkinKeyboardRootView: UIView {
   private var isShowingCandidatesOverlay = false
   private var lastNotifiedHeight: CGFloat = 0
 
-  // Customizable native UIButton toolbar slots (large effortless hit area + customizable icon/action)
+  // Customizable direct-touch toolbar slots (large effortless hit area + zero mid-touch layout churn)
   private var customLeftToolbarConfig: CSkinCustomToolbarButton?
   private var customRightToolbarConfig: CSkinCustomToolbarButton?
   private var onTapCustomLeftToolbar: (() -> Void)?
   private var onTapCustomRightToolbar: (() -> Void)?
-  private lazy var customLeftToolbarButton: UIButton = {
-    let btn = UIButton(type: .system)
-    btn.backgroundColor = .clear
-    btn.addTarget(self, action: #selector(handleTapCustomLeftToolbar), for: .touchUpInside)
+  private lazy var customLeftToolbarButton: CSkinToolbarTapButton = {
+    let btn = CSkinToolbarTapButton(frame: .zero)
+    btn.horizontalAlignment = .left
+    btn.onPressFeedback = { [weak self] in
+      guard let self = self else { return }
+      self.delegate?.skinKeyboard(self, didPressKeyWithAction: nil)
+    }
+    btn.onTap = { [weak self] in
+      self?.handleTapCustomLeftToolbar()
+    }
     return btn
   }()
-  private lazy var customRightToolbarButton: UIButton = {
-    let btn = UIButton(type: .system)
-    btn.backgroundColor = .clear
-    btn.addTarget(self, action: #selector(handleTapCustomRightToolbar), for: .touchUpInside)
+  private lazy var customRightToolbarButton: CSkinToolbarTapButton = {
+    let btn = CSkinToolbarTapButton(frame: .zero)
+    btn.horizontalAlignment = .right
+    btn.onPressFeedback = { [weak self] in
+      guard let self = self else { return }
+      self.delegate?.skinKeyboard(self, didPressKeyWithAction: nil)
+    }
+    btn.onTap = { [weak self] in
+      self?.handleTapCustomRightToolbar()
+    }
     return btn
   }()
 
@@ -390,7 +527,7 @@ public final class CSkinKeyboardRootView: UIView {
     let defaultTint = isDark
       ? UIColor(white: 0.78, alpha: 1.0)
       : UIColor(red: 0x5A / 255.0, green: 0x60 / 255.0, blue: 0x6B / 255.0, alpha: 1.0)
-    func apply(_ config: CSkinCustomToolbarButton?, to button: UIButton, hiddenYamlNames: [String]) {
+    func apply(_ config: CSkinCustomToolbarButton?, to button: CSkinToolbarTapButton, hiddenYamlNames: [String]) {
       if let cfg = config {
         if button.superview !== toolbarContainer {
           toolbarContainer.addSubview(button)
@@ -398,13 +535,14 @@ public final class CSkinKeyboardRootView: UIView {
         button.isHidden = false
         let clampedSize = CGFloat(min(max(cfg.iconPointSize, 12), 28))
         let symbolCfg = UIImage.SymbolConfiguration(pointSize: clampedSize, weight: .regular)
-        button.setImage(UIImage(systemName: cfg.systemImageName, withConfiguration: symbolCfg), for: .normal)
+        let image = UIImage(systemName: cfg.systemImageName, withConfiguration: symbolCfg)
+        let tint: UIColor
         if let hex = cfg.tintColorHex, let parsed = CSkinColor(hexString: hex) {
-          button.tintColor = parsed.uiColor
+          tint = parsed.uiColor
         } else {
-          button.tintColor = defaultTint
+          tint = defaultTint
         }
-        button.accessibilityLabel = cfg.accessibilityLabel
+        button.configure(image: image, tintColor: tint, accessibilityLabel: cfg.accessibilityLabel)
         toolbarContainer.bringSubviewToFront(button)
         for name in hiddenYamlNames {
           buttonView(named: name)?.isHidden = true
@@ -443,18 +581,15 @@ public final class CSkinKeyboardRootView: UIView {
       return max(0, tbBounds.height - 52)
     }()
     let hasRightPill = buttonView(named: "toolbarPinyinPillBtn") != nil
-    let leftWidth: CGFloat = min(96, tbBounds.width * 0.28)
-    let rightWidth: CGFloat = hasRightPill ? min(58, tbBounds.width * 0.16) : min(96, tbBounds.width * 0.28)
+    let leftWidth: CGFloat = min(104, tbBounds.width * 0.30)
+    let rightWidth: CGFloat = hasRightPill ? min(60, tbBounds.width * 0.17) : min(104, tbBounds.width * 0.30)
 
     if !customLeftToolbarButton.isHidden {
       customLeftToolbarButton.frame = CGRect(x: 0, y: 0, width: leftWidth, height: tbBounds.height)
-      customLeftToolbarButton.contentHorizontalAlignment = .left
-      customLeftToolbarButton.contentVerticalAlignment = .center
-      var cfg = UIButton.Configuration.plain()
-      cfg.image = customLeftToolbarButton.image(for: .normal)
-      cfg.baseForegroundColor = customLeftToolbarButton.tintColor
-      cfg.contentInsets = NSDirectionalEdgeInsets(top: topStripOffset, leading: 20, bottom: 0, trailing: 0)
-      customLeftToolbarButton.configuration = cfg
+      customLeftToolbarButton.horizontalAlignment = .left
+      customLeftToolbarButton.topContentInset = topStripOffset
+      customLeftToolbarButton.horizontalEdgeInset = 20
+      toolbarContainer.bringSubviewToFront(customLeftToolbarButton)
     }
 
     if !customRightToolbarButton.isHidden {
@@ -464,14 +599,52 @@ public final class CSkinKeyboardRootView: UIView {
         width: rightWidth,
         height: tbBounds.height
       )
-      customRightToolbarButton.contentHorizontalAlignment = .right
-      customRightToolbarButton.contentVerticalAlignment = .center
-      var cfg = UIButton.Configuration.plain()
-      cfg.image = customRightToolbarButton.image(for: .normal)
-      cfg.baseForegroundColor = customRightToolbarButton.tintColor
-      cfg.contentInsets = NSDirectionalEdgeInsets(top: topStripOffset, leading: 0, bottom: 0, trailing: 20)
-      customRightToolbarButton.configuration = cfg
+      customRightToolbarButton.horizontalAlignment = .right
+      customRightToolbarButton.topContentInset = topStripOffset
+      customRightToolbarButton.horizontalEdgeInset = 20
+      toolbarContainer.bringSubviewToFront(customRightToolbarButton)
     }
+  }
+
+  public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    guard !isHidden, isUserInteractionEnabled, alpha > 0.01 else { return nil }
+
+    // Guarantee idle toolbar left/right buttons ALWAYS win touches in their region (never stolen by spacers/edges).
+    if filterPanelView.isHidden, !toolbarContainer.isHidden {
+      if !customRightToolbarButton.isHidden, customRightToolbarButton.superview === toolbarContainer {
+        let pt = convert(point, to: customRightToolbarButton)
+        if customRightToolbarButton.point(inside: pt, with: event) {
+          return customRightToolbarButton
+        }
+      }
+      if !customLeftToolbarButton.isHidden, customLeftToolbarButton.superview === toolbarContainer {
+        let pt = convert(point, to: customLeftToolbarButton)
+        if customLeftToolbarButton.point(inside: pt, with: event) {
+          return customLeftToolbarButton
+        }
+      }
+    }
+
+    // When candidates/predictions bar is visible, widen the right chevron (`expandFilterBtn`) touch target
+    // upward & rightward to the screen edge (without stealing taps from the adjacent `×` close button).
+    if filterPanelView.isHidden, !horizontalCandidatesContainer.isHidden,
+       let chevronBtn = buttonView(named: "expandFilterBtn"),
+       !chevronBtn.isHidden,
+       chevronBtn.superview === horizontalCandidatesContainer
+    {
+      let pt = convert(point, to: chevronBtn)
+      let expanded = CGRect(
+        x: chevronBtn.bounds.minX - 4,
+        y: chevronBtn.bounds.minY - 24,
+        width: chevronBtn.bounds.width + 20,
+        height: chevronBtn.bounds.height + 36
+      )
+      if expanded.contains(pt) {
+        return chevronBtn
+      }
+    }
+
+    return super.hitTest(point, with: event)
   }
 
   /// Purges cached sprite images, decoded YAML layouts, and sprite atlases under memory pressure
@@ -1008,6 +1181,17 @@ public final class CSkinKeyboardRootView: UIView {
     case .shortcut(let cmd):
       switch cmd {
       case .candidateFilterPanelToggle, .candidatesBarStateToggle:
+        // When NOT composing RIME pinyin (only post-commit prediction chips are shown),
+        // the right chevron (`⌄`) executes the configured right toolbar action (default: dismissKeyboard)
+        // so tapping `⌄` on the right consistently dismisses the keyboard even right after committing text.
+        if !runtimeContext.isPreediting,
+           !currentCandidates.isEmpty,
+           currentCandidates.allSatisfy(\.isPrediction),
+           let rightHandler = onTapCustomRightToolbar
+        {
+          rightHandler()
+          return
+        }
         toggleCandidateFilterPanel()
         return
       case .subCollectionPageUp:

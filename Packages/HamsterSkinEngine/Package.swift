@@ -47,6 +47,7 @@ let package = Package(
       name: "HamsterSkinEngineCoreTests",
       dependencies: [
         "HamsterSkinEngineCore",
+        "HamsterSkinEngineUI",
       ],
       path: "Tests/HamsterSkinEngineCoreTests"
     ),

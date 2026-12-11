@@ -144,6 +144,18 @@ public final class CSkinButtonView: UIView {
     visualContainerView.subviews.compactMap { ($0 as? UILabel)?.text }.filter { !$0.isEmpty }
   }
 
+  /// Exercises the real `touchesEnded` action dispatch path for automated UIKit tests.
+  public func simulateTapForTesting() {
+    guard !resolvedState.disabled else { return }
+    isPressed = true
+    activeSwipe = .none
+    didOpenHintOverlay = false
+    isSpaceDragging = false
+    didTriggerRepeat = false
+    onPressFeedback?(resolvedState.action)
+    touchesEnded([], with: nil)
+  }
+
   /// Re-evaluates Schema v2 4-layer state overrides in-place without recreating the view.
   public func updateRuntimeContext(_ newContext: CSkinRuntimeContext) {
     let oldContext = runtimeContext

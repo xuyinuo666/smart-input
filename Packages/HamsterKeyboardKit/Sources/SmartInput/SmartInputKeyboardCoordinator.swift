@@ -88,11 +88,10 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     skinRootView
   }
 
-  /// Tracks optimistic `hasText = true` immediately after committing/inserting text because
-  /// iOS `UITextDocumentProxy.hasText` updates asynchronously over XPC (notably lagging in WeChat).
-  private var optimisticHasText = false
-  private var optimisticHasTextDeadline: CFAbsoluteTime = 0
-  private var deferredRuntimeSyncWorkItem: DispatchWorkItem?
+  /// Tracks optimistic `hasText` transitions during iOS `UITextDocumentProxy` async XPC lag
+  /// without ever sticking stale `true` or `false` values.
+  private var returnKeyHasTextTracker = ReturnKeyHasTextTracker()
+  private var deferredRuntimeSyncWorkItems: [DispatchWorkItem] = []
 
   /// Last recorded skin load status (`"ok:..."` or `"error:..."`).
   public var lastSkinLoadDiagnostic: String? {
@@ -196,8 +195,8 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
   /// Called from `KeyboardInputViewController.viewWillAppear(_:)`.
   public func handleViewWillAppear() {
-    optimisticHasText = false
-    optimisticHasTextDeadline = 0
+    cancelDeferredRuntimeSyncs()
+    returnKeyHasTextTracker.reset()
     reloadSettings()
     if settings.enableClipboardMonitor {
       _ = clipboardMonitor.checkClipboardOnAppear()
@@ -342,16 +341,30 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   /// Called from `KeyboardInputViewController.textDidChange(_:)`.
   public func handleTextDidChange() {
     if let proxy = controller?.textDocumentProxy {
-      if proxyHasRealText(proxy) {
-        optimisticHasText = false
-        optimisticHasTextDeadline = 0
-      } else if CFAbsoluteTimeGetCurrent() >= optimisticHasTextDeadline {
-        optimisticHasText = false
-        optimisticHasTextDeadline = 0
+      let confirmedEmpty = returnKeyHasTextTracker.noteHostTextDidChange(
+        proxyHasText: proxy.hasText,
+        now: CFAbsoluteTimeGetCurrent()
+      )
+      if confirmedEmpty {
         clearPredictions()
       }
     }
     syncRuntimeContext()
+  }
+
+  /// Called right after `KeyboardInputViewController` updates inline `markedText`.
+  /// Ensures deleting preedit back to empty immediately refreshes `发送` instead of staying stuck bright.
+  public func handleMarkedTextUpdated(isEmpty: Bool) {
+    if isEmpty, let ctrl = controller, ctrl.rimeContext.userInputKey.isEmpty {
+      let proxy = ctrl.textDocumentProxy
+      let beforeEmpty = (proxy.documentContextBeforeInput ?? "").isEmpty
+      let afterEmpty = (proxy.documentContextAfterInput ?? "").isEmpty
+      let selectedEmpty = (proxy.selectedText ?? "").isEmpty
+      let likelyEmpty = !proxy.hasText || (beforeEmpty && afterEmpty && selectedEmpty)
+      noteOptimisticTextMayBeEmpty(likelyEmpty: likelyEmpty)
+    } else {
+      syncRuntimeContext()
+    }
   }
 
   /// Item 7: Purges caches and transient views on `didReceiveMemoryWarning()`.
@@ -589,8 +602,10 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       self.noteOptimisticTextInserted()
     }
     panel.onBackspace = { [weak self] in
-      self?.controller?.deleteBackward()
-      self?.noteOptimisticTextMayBeEmpty()
+      guard let self = self else { return }
+      let likelyEmpty = self.willDeleteBackwardEmptyProxy()
+      self.controller?.deleteBackward()
+      self.noteOptimisticTextMayBeEmpty(likelyEmpty: likelyEmpty)
     }
     panel.onDismiss = { [weak self] in
       self?.dismissActiveOverlay()
@@ -608,8 +623,10 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       self.noteOptimisticTextInserted()
     }
     panel.onBackspace = { [weak self] in
-      self?.controller?.deleteBackward()
-      self?.noteOptimisticTextMayBeEmpty()
+      guard let self = self else { return }
+      let likelyEmpty = self.willDeleteBackwardEmptyProxy()
+      self.controller?.deleteBackward()
+      self.noteOptimisticTextMayBeEmpty(likelyEmpty: likelyEmpty)
     }
     panel.onDismiss = { [weak self] in
       self?.dismissActiveOverlay()
@@ -1153,35 +1170,50 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     }
   }
 
-  private func proxyHasRealText(_ proxy: UITextDocumentProxy) -> Bool {
-    if proxy.hasText { return true }
-    if let before = proxy.documentContextBeforeInput, !before.isEmpty { return true }
-    if let after = proxy.documentContextAfterInput, !after.isEmpty { return true }
-    if let selected = proxy.selectedText, !selected.isEmpty { return true }
-    return false
+  private func willDeleteBackwardEmptyProxy() -> Bool {
+    guard let proxy = controller?.textDocumentProxy else { return false }
+    if !proxy.hasText { return true }
+    let before = proxy.documentContextBeforeInput ?? ""
+    let after = proxy.documentContextAfterInput ?? ""
+    let selected = proxy.selectedText ?? ""
+    if !after.isEmpty { return false }
+    if !selected.isEmpty {
+      return before.isEmpty
+    }
+    return before.count <= 1
+  }
+
+  private func cancelDeferredRuntimeSyncs() {
+    for item in deferredRuntimeSyncWorkItems {
+      item.cancel()
+    }
+    deferredRuntimeSyncWorkItems.removeAll(keepingCapacity: true)
+  }
+
+  private func scheduleDeferredRuntimeSyncs(delays: [TimeInterval]) {
+    cancelDeferredRuntimeSyncs()
+    for delay in delays {
+      let work = DispatchWorkItem { [weak self] in
+        self?.syncRuntimeContext()
+      }
+      deferredRuntimeSyncWorkItems.append(work)
+      DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
   }
 
   private func noteOptimisticTextInserted() {
-    optimisticHasText = true
-    optimisticHasTextDeadline = CFAbsoluteTimeGetCurrent() + 0.45
+    returnKeyHasTextTracker.noteTextInserted(now: CFAbsoluteTimeGetCurrent())
     syncRuntimeContext()
-    scheduleDeferredRuntimeSync(delay: 0.15)
+    scheduleDeferredRuntimeSyncs(delays: [0.08, 0.22, 0.40])
   }
 
-  private func noteOptimisticTextMayBeEmpty(delay: TimeInterval = 0.10) {
-    optimisticHasText = false
-    optimisticHasTextDeadline = 0
+  private func noteOptimisticTextMayBeEmpty(likelyEmpty: Bool = false) {
+    returnKeyHasTextTracker.noteTextDeletedOrSubmitted(
+      likelyEmpty: likelyEmpty,
+      now: CFAbsoluteTimeGetCurrent()
+    )
     syncRuntimeContext()
-    scheduleDeferredRuntimeSync(delay: delay)
-  }
-
-  private func scheduleDeferredRuntimeSync(delay: TimeInterval) {
-    deferredRuntimeSyncWorkItem?.cancel()
-    let work = DispatchWorkItem { [weak self] in
-      self?.syncRuntimeContext()
-    }
-    deferredRuntimeSyncWorkItem = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    scheduleDeferredRuntimeSyncs(delays: [0.06, 0.18, 0.40])
   }
 
   private func syncRuntimeContext() {
@@ -1194,7 +1226,10 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       "ascii_mode": rime.asciiMode,
     ]
     let firstCand = rime.suggestions.first
-    let effectiveProxyHasText = proxyHasRealText(proxy) || optimisticHasText
+    let effectiveProxyHasText = returnKeyHasTextTracker.resolveHasText(
+      proxyHasText: proxy.hasText,
+      now: CFAbsoluteTimeGetCurrent()
+    )
     let ctx = CSkinRuntimeContext(
       isPreediting: isPreediting,
       keyboardCase: shiftCase,
@@ -1539,18 +1574,23 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
 
     case .backspace:
       let wasIdle = ctrl.rimeContext.userInputKey.isEmpty
+      let likelyEmpty = wasIdle && willDeleteBackwardEmptyProxy()
       if wasIdle {
         clearPredictions()
       }
       ctrl.deleteBackward()
       if wasIdle {
-        noteOptimisticTextMayBeEmpty()
+        noteOptimisticTextMayBeEmpty(likelyEmpty: likelyEmpty)
+      } else if ctrl.rimeContext.userInputKey.isEmpty {
+        // Preedit was just emptied by backspace; ensure markedText clear syncs promptly.
+        noteOptimisticTextMayBeEmpty(likelyEmpty: false)
       }
 
     case .deleteForward:
+      let likelyEmpty = willDeleteBackwardEmptyProxy()
       ctrl.adjustTextPosition(byCharacterOffset: 1)
       ctrl.textDocumentProxy.deleteBackward()
-      noteOptimisticTextMayBeEmpty()
+      noteOptimisticTextMayBeEmpty(likelyEmpty: likelyEmpty)
 
     case .space:
       if !ctrl.rimeContext.userInputKey.isEmpty {
@@ -1573,7 +1613,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       } else {
         clearPredictions()
         ctrl.textDocumentProxy.insertText("\n")
-        noteOptimisticTextMayBeEmpty(delay: 0.15)
+        noteOptimisticTextMayBeEmpty(likelyEmpty: false)
       }
 
     case .shift:
@@ -1695,7 +1735,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       flushPendingRimeCompositionSynchronously()
       clearPredictions()
       ctrl.textDocumentProxy.insertText("\n")
-      noteOptimisticTextMayBeEmpty(delay: 0.15)
+      noteOptimisticTextMayBeEmpty(likelyEmpty: false)
     case .clearPreedit:
       ctrl.rimeContext.reset()
       clearPredictions()
