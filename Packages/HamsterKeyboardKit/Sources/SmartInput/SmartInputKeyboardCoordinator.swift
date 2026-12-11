@@ -88,6 +88,12 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     skinRootView
   }
 
+  /// Tracks optimistic `hasText = true` immediately after committing/inserting text because
+  /// iOS `UITextDocumentProxy.hasText` updates asynchronously over XPC (notably lagging in WeChat).
+  private var optimisticHasText = false
+  private var optimisticHasTextDeadline: CFAbsoluteTime = 0
+  private var deferredRuntimeSyncWorkItem: DispatchWorkItem?
+
   /// Last recorded skin load status (`"ok:..."` or `"error:..."`).
   public var lastSkinLoadDiagnostic: String? {
     UserDefaults.standard.string(forKey: Self.diagnosticLastSkinStatusKey)
@@ -190,6 +196,8 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
   /// Called from `KeyboardInputViewController.viewWillAppear(_:)`.
   public func handleViewWillAppear() {
+    optimisticHasText = false
+    optimisticHasTextDeadline = 0
     reloadSettings()
     if settings.enableClipboardMonitor {
       _ = clipboardMonitor.checkClipboardOnAppear()
@@ -333,10 +341,17 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
   /// Called from `KeyboardInputViewController.textDidChange(_:)`.
   public func handleTextDidChange() {
-    syncRuntimeContext()
-    if let proxy = controller?.textDocumentProxy, !proxy.hasText {
-      clearPredictions()
+    if let proxy = controller?.textDocumentProxy {
+      if proxyHasRealText(proxy) {
+        optimisticHasText = false
+        optimisticHasTextDeadline = 0
+      } else if CFAbsoluteTimeGetCurrent() >= optimisticHasTextDeadline {
+        optimisticHasText = false
+        optimisticHasTextDeadline = 0
+        clearPredictions()
+      }
     }
+    syncRuntimeContext()
   }
 
   /// Item 7: Purges caches and transient views on `didReceiveMemoryWarning()`.
@@ -402,6 +417,9 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     committedText: String,
     previousContextBeforeCommit: String?
   ) {
+    if !committedText.isEmpty {
+      noteOptimisticTextInserted()
+    }
     guard settings.enableNextWordPrediction else {
       clearPredictions()
       return
@@ -456,7 +474,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     }
 
     controller.textDocumentProxy.insertText(candidate.text)
-    syncRuntimeContext()
+    noteOptimisticTextInserted()
 
     // Immediately chain next prediction after the tapped phrase
     refreshPredictions(forContext: before + candidate.text)
@@ -541,7 +559,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
         guard let self = self, let ctrl = self.controller else { return }
         self.clearPredictions()
         ctrl.textDocumentProxy.insertText(text)
-        self.syncRuntimeContext()
+        self.noteOptimisticTextInserted()
       }
       hostView.addSubview(view)
       NSLayoutConstraint.activate([
@@ -568,11 +586,11 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       self.clearPredictions()
       ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
       ctrl.textDocumentProxy.insertText(emoji)
-      self.syncRuntimeContext()
+      self.noteOptimisticTextInserted()
     }
     panel.onBackspace = { [weak self] in
       self?.controller?.deleteBackward()
-      self?.syncRuntimeContext()
+      self?.noteOptimisticTextMayBeEmpty()
     }
     panel.onDismiss = { [weak self] in
       self?.dismissActiveOverlay()
@@ -587,11 +605,11 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       self.clearPredictions()
       ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
       ctrl.textDocumentProxy.insertText(kaomoji)
-      self.syncRuntimeContext()
+      self.noteOptimisticTextInserted()
     }
     panel.onBackspace = { [weak self] in
       self?.controller?.deleteBackward()
-      self?.syncRuntimeContext()
+      self?.noteOptimisticTextMayBeEmpty()
     }
     panel.onDismiss = { [weak self] in
       self?.dismissActiveOverlay()
@@ -606,7 +624,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       self.clearPredictions()
       ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
       ctrl.textDocumentProxy.insertText(text)
-      self.syncRuntimeContext()
+      self.noteOptimisticTextInserted()
     }
     panel.onDismiss = { [weak self] in
       self?.dismissActiveOverlay()
@@ -621,7 +639,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       self.clearPredictions()
       ctrl.keyboardFeedbackHandler.triggerFeedback(for: .press, on: .character(""))
       ctrl.textDocumentProxy.insertText(text)
-      self.syncRuntimeContext()
+      self.noteOptimisticTextInserted()
     }
     panel.onOpenManager = { [weak self] in
       self?.controller?.openUrl(URL(string: "\(HamsterConstants.appURL)/smartInput"))
@@ -1135,6 +1153,37 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     }
   }
 
+  private func proxyHasRealText(_ proxy: UITextDocumentProxy) -> Bool {
+    if proxy.hasText { return true }
+    if let before = proxy.documentContextBeforeInput, !before.isEmpty { return true }
+    if let after = proxy.documentContextAfterInput, !after.isEmpty { return true }
+    if let selected = proxy.selectedText, !selected.isEmpty { return true }
+    return false
+  }
+
+  private func noteOptimisticTextInserted() {
+    optimisticHasText = true
+    optimisticHasTextDeadline = CFAbsoluteTimeGetCurrent() + 0.45
+    syncRuntimeContext()
+    scheduleDeferredRuntimeSync(delay: 0.15)
+  }
+
+  private func noteOptimisticTextMayBeEmpty(delay: TimeInterval = 0.10) {
+    optimisticHasText = false
+    optimisticHasTextDeadline = 0
+    syncRuntimeContext()
+    scheduleDeferredRuntimeSync(delay: delay)
+  }
+
+  private func scheduleDeferredRuntimeSync(delay: TimeInterval) {
+    deferredRuntimeSyncWorkItem?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      self?.syncRuntimeContext()
+    }
+    deferredRuntimeSyncWorkItem = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+  }
+
   private func syncRuntimeContext() {
     guard let skinView = skinRootView, let ctrl = controller else { return }
     let rime = ctrl.rimeContext
@@ -1145,11 +1194,12 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       "ascii_mode": rime.asciiMode,
     ]
     let firstCand = rime.suggestions.first
+    let effectiveProxyHasText = proxyHasRealText(proxy) || optimisticHasText
     let ctx = CSkinRuntimeContext(
       isPreediting: isPreediting,
       keyboardCase: shiftCase,
       isSplit: false,
-      hasText: proxy.hasText,
+      hasText: effectiveProxyHasText,
       enablesReturnKeyAutomatically: proxy.enablesReturnKeyAutomatically ?? false,
       returnKeyTypeRawValue: (proxy.returnKeyType ?? .default).rawValue,
       rimeSchemaId: schema?.schemaId ?? "",
@@ -1183,6 +1233,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       ctrl.textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
     }
     ctrl.textDocumentProxy.insertText(committed)
+    noteOptimisticTextInserted()
   }
 
   private func switchToRimeSchema(_ schema: RimeSchema) {
@@ -1225,6 +1276,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
     if !textToCommit.isEmpty {
       ctrl.textDocumentProxy.insertText(textToCommit)
+      noteOptimisticTextInserted()
     }
   }
 }
@@ -1309,7 +1361,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
     if Int(syllable) != nil {
       ctrl.textDocumentProxy.insertText(syllable)
       rime.reset()
-      syncRuntimeContext()
+      noteOptimisticTextInserted()
       return
     }
 
@@ -1344,6 +1396,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       flushPendingRimeCompositionSynchronously()
       clearPredictions()
       ctrl.textDocumentProxy.insertText(value)
+      noteOptimisticTextInserted()
     case .action(_, let action, _):
       executeCSkinAction(action, on: rootView, sourceKey: nil)
     }
@@ -1452,6 +1505,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       if rootView.activeKeyboardType == "alphabetic" || ctrl.rimeContext.asciiMode {
         let out = shiftCase.isUppercasedOrCapsLocked ? ch.uppercased() : ch
         ctrl.textDocumentProxy.insertText(out)
+        noteOptimisticTextInserted()
         if shiftCase == .uppercased {
           shiftCase = .lowercased
         }
@@ -1464,6 +1518,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       clearPredictions()
       let prev = ctrl.textDocumentProxy.documentContextBeforeInput
       ctrl.textDocumentProxy.insertText(sym)
+      noteOptimisticTextInserted()
       if NextWordPredictor.isAllCJK(sym) {
         handlePostCommitPrediction(committedText: sym, previousContextBeforeCommit: prev)
       }
@@ -1483,14 +1538,19 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       }
 
     case .backspace:
-      if ctrl.rimeContext.userInputKey.isEmpty {
+      let wasIdle = ctrl.rimeContext.userInputKey.isEmpty
+      if wasIdle {
         clearPredictions()
       }
       ctrl.deleteBackward()
+      if wasIdle {
+        noteOptimisticTextMayBeEmpty()
+      }
 
     case .deleteForward:
       ctrl.adjustTextPosition(byCharacterOffset: 1)
       ctrl.textDocumentProxy.deleteBackward()
+      noteOptimisticTextMayBeEmpty()
 
     case .space:
       if !ctrl.rimeContext.userInputKey.isEmpty {
@@ -1498,6 +1558,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       } else {
         clearPredictions()
         ctrl.textDocumentProxy.insertText(" ")
+        noteOptimisticTextInserted()
       }
 
     case .enter:
@@ -1508,9 +1569,11 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
         }
         ctrl.rimeContext.reset()
         ctrl.textDocumentProxy.insertText(raw)
+        noteOptimisticTextInserted()
       } else {
         clearPredictions()
         ctrl.textDocumentProxy.insertText("\n")
+        noteOptimisticTextMayBeEmpty(delay: 0.15)
       }
 
     case .shift:
@@ -1530,6 +1593,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       flushPendingRimeCompositionSynchronously()
       clearPredictions()
       ctrl.textDocumentProxy.insertText("\t")
+      noteOptimisticTextInserted()
 
     case .nextKeyboard:
       ctrl.advanceToNextInputMode()
@@ -1590,6 +1654,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       flushPendingRimeCompositionSynchronously()
       clearPredictions()
       ctrl.textDocumentProxy.insertText(text)
+      noteOptimisticTextInserted()
 
     case .escape:
       ctrl.rimeContext.reset()
@@ -1630,6 +1695,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
       flushPendingRimeCompositionSynchronously()
       clearPredictions()
       ctrl.textDocumentProxy.insertText("\n")
+      noteOptimisticTextMayBeEmpty(delay: 0.15)
     case .clearPreedit:
       ctrl.rimeContext.reset()
       clearPredictions()
