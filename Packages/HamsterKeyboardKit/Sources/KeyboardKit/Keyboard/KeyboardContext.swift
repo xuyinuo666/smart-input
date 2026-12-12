@@ -282,8 +282,8 @@ public class KeyboardContext: ObservableObject {
     // 初始键盘类型
     self.keyboardType = selectKeyboard
 
-    self.handleInputModeBuilder = { [unowned controller] from, with in
-      controller.handleInputModeList(from: from, with: with)
+    self.handleInputModeBuilder = { [weak controller] from, with in
+      controller?.handleInputModeList(from: from, with: with)
     }
 
     sync(with: controller)
