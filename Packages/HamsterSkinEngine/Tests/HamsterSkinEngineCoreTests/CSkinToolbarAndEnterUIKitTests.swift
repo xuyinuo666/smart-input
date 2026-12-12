@@ -136,7 +136,8 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     }
   }
 
-  /// Verify the control, its hit region, and the two directions of the same action.
+  /// The package tests have no host UIApplication. Exercise accessibility
+  /// here, UIControl dispatch in the app tests and actual taps in XCUITest.
   func testRightChevronDismissesDuringPredictionsAndExpandsDuringComposing() throws {
     let root = try makeMountedKeyboard(keyboardType: "pinyin", topStripOffset: 0, width: 440)
     let delegate = CapturingSkinDelegate()
@@ -175,7 +176,7 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
       )
     }
 
-    chevronBtn.sendActions(for: .touchDown)
+    XCTAssertTrue(chevronBtn.accessibilityActivate())
     XCTAssertEqual(delegate.triggeredActions, [.dismissKeyboard])
     XCTAssertFalse(root.isCandidateFilterPanelVisible)
 
@@ -197,7 +198,7 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
       for expectedOpen in [true, false] {
         let hit = try XCTUnwrap(root.hitTest(center, with: nil) as? UIButton)
         XCTAssertTrue(hit === chevronBtn)
-        hit.sendActions(for: .touchDown)
+        XCTAssertTrue(hit.accessibilityActivate())
         root.layoutIfNeeded()
         XCTAssertEqual(root.isCandidateFilterPanelVisible, expectedOpen, "cycle #\(i)")
         XCTAssertEqual(chevronBtn.frame, chevronInRoot)

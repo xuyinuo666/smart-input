@@ -189,8 +189,11 @@ public final class CSkinToolbarTapButton: UIView {
 /// A single native control stays mounted throughout the entire touch, even
 /// when its action swaps the candidate strip and the expanded collection.
 private final class CandidateChevron: UIButton {
+  var onActivate: (() -> Void)?
+
   override func accessibilityActivate() -> Bool {
-    sendActions(for: .touchDown)
+    guard isEnabled, !isHidden, let onActivate else { return false }
+    onActivate()
     return true
   }
 }
@@ -406,14 +409,17 @@ public final class CSkinKeyboardRootView: UIView {
   private lazy var expandChevronTapButton: UIButton = {
     let button = CandidateChevron(frame: .zero)
     button.accessibilityIdentifier = "smartinput.candidates.toggle"
-    button.addTarget(self, action: #selector(pressedCandidateChevron), for: .touchDown)
+    button.onActivate = { [weak self] in self?.pressedCandidateChevron() }
+    button.addAction(UIAction { [weak button] _ in
+      button?.onActivate?()
+    }, for: .touchDown)
     button.isHidden = true
     return button
   }()
 
   public private(set) var candidateToggleCount = 0
 
-  @objc private func pressedCandidateChevron() {
+  private func pressedCandidateChevron() {
     guard !expandChevronTapButton.isHidden else { return }
     candidateToggleCount += 1
     delegate?.skinKeyboard(self, didPressKeyWithAction: .shortcut(.candidateFilterPanelToggle))
