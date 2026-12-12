@@ -103,7 +103,7 @@ jobs:
             -project Hamster.xcodeproj -scheme Hamster -configuration Debug \
             -destination "id=$SIM_UDID" -derivedDataPath build/SimDerivedData \
             -clonedSourcePackagesDirPath build/SourcePackages \
-            -only-testing:SmartInputSnapshotTests \
+            -only-testing:SmartInputSnapshotTests -only-testing:SmartInputUITests \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM=""
 

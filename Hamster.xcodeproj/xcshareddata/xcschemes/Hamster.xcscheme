@@ -39,6 +39,17 @@
                ReferencedContainer = "container:Hamster.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A2B2C3D42D00010500AA0105"
+               BuildableName = "SmartInputUITests.xctest"
+               BlueprintName = "SmartInputUITests"
+               ReferencedContainer = "container:Hamster.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

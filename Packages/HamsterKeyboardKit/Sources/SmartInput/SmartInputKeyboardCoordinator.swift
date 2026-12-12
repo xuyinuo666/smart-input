@@ -324,6 +324,13 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     teardownOriginalHeightConstraint()
   }
 
+  func syncKeyboardWindowGeometry() {
+    guard let root = skinRootView, let host = root.superview, let window = host.window,
+          window.bounds.height < window.screen.bounds.height - 1,
+          host.bounds.width > 0, host.bounds.height > 0 else { return }
+    root.updateKeyboardWindowGeometry(inputFrame: host.convert(host.bounds, to: window), windowBounds: window.bounds)
+  }
+
   /// Removes previous keyboard subviews while keeping `pasteBannerView` intact across rebuilds.
   public func removePreviousKeyboardSubviews(in hostView: UIView) {
     for sub in hostView.subviews where sub !== pasteBannerView {
@@ -836,6 +843,13 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       currentSchemaId: ctrl.rimeContext.currentSchema?.schemaId,
       isPredictionEnabled: settings.enableNextWordPrediction
     )
+    if let root = skinRootView {
+      // Session-only diagnostics for a host that cannot be reproduced on a simulator.
+      let height = Int(root.bounds.height.rounded())
+      let top = Int(root.windowTopBand)
+      menu.geometrySummary = "键盘 " + String(height) + " pt · 可测顶距 " + String(top)
+        + " pt · 箭头响应 " + String(root.candidateToggleCount) + " 次"
+    }
     menu.onSelectToolbarAction = { [weak self] action in
       self?.handleEnhancedToolbarAction(action)
     }

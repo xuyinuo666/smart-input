@@ -64,34 +64,18 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     viewWillSetupKeyboard()
     viewWillSyncWithContext()
     smartInputCoordinator.handleViewWillAppear()
-
-    // fix: 屏幕边缘按键触摸延迟
-    // https://stackoverflow.com/questions/39813245/touchesbeganwithevent-is-delayed-at-left-edge-of-screen
-    // 注意：添加代码日志中会有警告
-    // [Warning] Trying to set delaysTouchesBegan to NO on a system gate gesture recognizer - this is unsupported and will have undesired side effects
-    // 如果后续有更好的解决方案，可以替换此方案
-    view.window?.gestureRecognizers?.forEach {
-      $0.delaysTouchesBegan = false
-    }
   }
 
   override open func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    // Disable system edge-gate delays once `view.window` is attached so left/right toolbar buttons
-    // near curved screen edges respond reliably on the very first tap.
-    view.window?.gestureRecognizers?.forEach {
-      $0.delaysTouchesBegan = false
-    }
-    view.superview?.gestureRecognizers?.forEach {
-      $0.delaysTouchesBegan = false
-    }
-//    viewWillHandleDictationResult()
+    smartInputCoordinator.syncKeyboardWindowGeometry()
   }
 
   override open func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     // Logger.statistics.debug("KeyboardInputViewController: viewDidLayoutSubviews()")
     keyboardContext.syncAfterLayout(with: self)
+    smartInputCoordinator.syncKeyboardWindowGeometry()
   }
 
   override open func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {

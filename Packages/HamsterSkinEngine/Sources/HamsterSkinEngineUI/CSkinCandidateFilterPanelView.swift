@@ -34,6 +34,15 @@ public final class CSkinCandidateFilterPanelView: UIView, UICollectionViewDataSo
   private var candidateCornerRadius: CGFloat = 8
 
   public var onSelectCandidate: ((CSkinCandidateItem) -> Void)?
+  // When embedded, the root keeps its existing toggle above both states.
+  var externalChevronSize: CGSize = .zero {
+    didSet {
+      guard oldValue != externalChevronSize else { return }
+      collapseButton.isHidden = externalChevronSize != .zero
+      setNeedsLayout()
+    }
+  }
+
   public var onCollapse: (() -> Void)?
   public var onBackspace: (() -> Void)?
   public var strokeMatcher: ((CSkinCandidateItem, CSkinStrokeCategory) -> Bool)?
@@ -173,7 +182,7 @@ public final class CSkinCandidateFilterPanelView: UIView, UICollectionViewDataSo
 
   public override func layoutSubviews() {
     super.layoutSubviews()
-    let topPad: CGFloat = 6
+    let topPad: CGFloat = max(6, externalChevronSize.height - 40)
     let topH: CGFloat = 40
     topBarView.frame = CGRect(x: 0, y: topPad, width: bounds.width, height: topH)
     layoutTopBarButtons()
@@ -198,13 +207,14 @@ public final class CSkinCandidateFilterPanelView: UIView, UICollectionViewDataSo
     let rightBtnW: CGFloat = 46
 
     collapseButton.frame = CGRect(x: topBarView.bounds.width - padX - rightBtnW, y: padY, width: rightBtnW, height: h)
-    backspaceButton.frame = CGRect(x: collapseButton.frame.minX - 6 - rightBtnW, y: padY, width: rightBtnW, height: h)
+    let rightEdge = collapseButton.isHidden ? topBarView.bounds.width - externalChevronSize.width : collapseButton.frame.minX
+    backspaceButton.frame = CGRect(x: rightEdge - 6 - rightBtnW, y: padY, width: rightBtnW, height: h)
 
     let leftMaxX = backspaceButton.frame.minX - 8
     let leftButtons = scopeButtons + [strokeToggleButton]
     let spacing: CGFloat = 6
     let totalSpacing = spacing * CGFloat(max(0, leftButtons.count - 1))
-    let eachW = min(64, max(40, (leftMaxX - padX - totalSpacing) / CGFloat(leftButtons.count)))
+    let eachW = min(64, max(0, (leftMaxX - padX - totalSpacing) / CGFloat(leftButtons.count)))
 
     var x = padX
     for btn in leftButtons {

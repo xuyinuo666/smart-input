@@ -17,6 +17,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISceneDelegate {
 
     if window == nil {
       let window = UIWindow(windowScene: windowScene)
+      #if DEBUG && targetEnvironment(simulator)
+      if ProcessInfo.processInfo.arguments.contains("-candidate-touch-test") {
+        window.rootViewController = CandidateTouchTestHost()
+        self.window = window
+        window.makeKeyAndVisible()
+        return
+      }
+      #endif
       if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
         let hostVC = UIViewController()
         hostVC.view.backgroundColor = .systemBackground

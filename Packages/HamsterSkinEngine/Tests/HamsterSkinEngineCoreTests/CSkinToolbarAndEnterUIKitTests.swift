@@ -136,11 +136,7 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     }
   }
 
-  /// Verifies that the dedicated touch-down `candidateExpandButtonView` (`| ⌄`):
-  /// 1. Wins `hitTest` across every coordinate around `| ⌄` (including far right edge & above in top strip)
-  /// 2. Fires 20/20 consecutive times EVEN WHEN `touchesCancelled` fires immediately after `touchesBegan`
-  ///    (simulating iOS 26/27 right-edge system gates & WeChat scroll-dismiss cancellation)
-  /// 3. Dismisses keyboard during predictions and opens candidate filter panel during composing (e.g. punctuation key `1`)
+  /// Verify the control, its hit region, and the two directions of the same action.
   func testRightChevronDismissesDuringPredictionsAndExpandsDuringComposing() throws {
     let root = try makeMountedKeyboard(keyboardType: "pinyin", topStripOffset: 0, width: 440)
     let delegate = CapturingSkinDelegate()
@@ -160,11 +156,12 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
 
     let chevronBtn = root.candidateExpandButtonView
     XCTAssertFalse(chevronBtn.isHidden)
-    XCTAssertTrue(chevronBtn.firesOnTouchDown)
-    XCTAssertGreaterThanOrEqual(chevronBtn.bounds.width, 54)
+    XCTAssertTrue(chevronBtn.superview === root)
+    XCTAssertGreaterThanOrEqual(chevronBtn.bounds.width, 64)
 
     let chevronInRoot = chevronBtn.convert(chevronBtn.bounds, to: root)
-    let iconInRoot = chevronBtn.convert(chevronBtn.iconFrame, to: root)
+    let icon = try XCTUnwrap(chevronBtn.imageView)
+    let iconInRoot = icon.convert(icon.bounds, to: root)
     let predProbePoints: [CGPoint] = [
       CGPoint(x: iconInRoot.midX, y: iconInRoot.midY),
       CGPoint(x: chevronInRoot.maxX - 1, y: iconInRoot.midY),
@@ -178,10 +175,7 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
       )
     }
 
-    // Simulate touch-down immediately cancelled by system edge gesture -> MUST STILL fire dismissKeyboard!
-    chevronBtn.resetTouchDownCooldownForTesting()
-    chevronBtn.touchesBegan([], with: nil)
-    chevronBtn.touchesCancelled([], with: nil)
+    chevronBtn.sendActions(for: .touchDown)
     XCTAssertEqual(delegate.triggeredActions, [.dismissKeyboard])
     XCTAssertFalse(root.isCandidateFilterPanelVisible)
 
@@ -197,18 +191,20 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     root.setNeedsLayout()
     root.layoutIfNeeded()
 
-    // Composing widens left hit zone across the `|` divider (`minX - 6`)
-    XCTAssertTrue(root.hitTest(CGPoint(x: chevronInRoot.minX - 6, y: iconInRoot.midY), with: nil) === chevronBtn)
-
-    // 20 consecutive open/close cycles EVEN WITH immediate `touchesCancelled` right after `touchesBegan`
+    XCTAssertFalse(root.hitTest(CGPoint(x: chevronInRoot.minX - 6, y: iconInRoot.midY), with: nil) === chevronBtn)
+    let center = CGPoint(x: iconInRoot.midX, y: iconInRoot.midY)
     for i in 1...20 {
-      chevronBtn.resetTouchDownCooldownForTesting()
-      chevronBtn.touchesBegan([], with: nil)
-      chevronBtn.touchesCancelled([], with: nil)
-      XCTAssertTrue(root.isCandidateFilterPanelVisible, "Candidate chevron dropped open tap #\(i) after touchesCancelled")
-      root.setCandidateFilterPanelVisible(false)
-      XCTAssertFalse(root.isCandidateFilterPanelVisible)
+      for expectedOpen in [true, false] {
+        let hit = try XCTUnwrap(root.hitTest(center, with: nil) as? UIButton)
+        XCTAssertTrue(hit === chevronBtn)
+        hit.sendActions(for: .touchDown)
+        root.layoutIfNeeded()
+        XCTAssertEqual(root.isCandidateFilterPanelVisible, expectedOpen, "cycle #\(i)")
+        XCTAssertEqual(chevronBtn.frame, chevronInRoot)
+        XCTAssertEqual(chevronBtn.accessibilityLabel, expectedOpen ? "收起候选" : "展开候选")
+      }
     }
+    XCTAssertEqual(root.candidateToggleCount, 41)
     XCTAssertEqual(delegate.triggeredActions, [.dismissKeyboard], "Composing chevron must not dismiss keyboard")
   }
 
@@ -281,7 +277,7 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
 
     // Candidate bar keeps `|` divider + dedicated touch-down `candidateExpandButtonView`
     XCTAssertNotNil(root.buttonView(named: "candidateVertDivider"))
-    XCTAssertFalse(root.candidateExpandButtonView.isHidden)
+    XCTAssertTrue(root.candidateExpandButtonView.isHidden, "No invisible tap area while idle")
 
     // T9 strip hairline is HIDDEN when empty (idle, predictions, key-1 punctuation) and SHOWN only when syllables exist
     let t9Strip = try XCTUnwrap(root.activeT9PinyinStripView)
@@ -304,6 +300,29 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     let chevron = root.candidateExpandButtonView
     let keyPoint = CGPoint(x: root.bounds.maxX - 20, y: 78)
     XCTAssertFalse(root.hitTest(keyPoint, with: nil) === chevron, "Chevron must not steal first-row touches")
+  }
+
+  func testMeasuredKeyboardWindowBandKeepsKeysAndPickerUsable() throws {
+    let root = try makeMountedKeyboard()
+    let item = CSkinCandidateItem(index: 0, text: "啊")
+    root.updateCandidates([item], t9PinyinSyllables: ["a", "b", "c", "2"], isComposing: true)
+    for gap in [CGFloat(0), 18, 18, 12, 0] {
+      let input = CGRect(x: 0, y: gap, width: 440, height: root.bounds.height)
+      let window = CGRect(x: 0, y: 0, width: 440, height: input.maxY + 60)
+      root.updateKeyboardWindowGeometry(inputFrame: input, windowBounds: window)
+      root.frame.size.height = root.preferredTotalHeight
+      root.layoutIfNeeded()
+      XCTAssertEqual(root.preferredTotalHeight + gap, 294, accuracy: 0.5)
+      let strip = try XCTUnwrap(root.activeT9PinyinStripView)
+      let bar = try XCTUnwrap(root.activeCandidateBarView)
+      XCTAssertGreaterThanOrEqual(strip.bounds.height, 18)
+      XCTAssertGreaterThanOrEqual(bar.bounds.height, 38)
+      XCTAssertEqual(bar.convert(bar.bounds, to: root).maxY + gap, 74, accuracy: 0.5)
+      XCTAssertEqual(root.candidateExpandButtonView.frame.maxY + gap, 74, accuracy: 0.5)
+    }
+    root.updateKeyboardWindowGeometry(inputFrame: CGRect(x: 0, y: 18, width: 440, height: 294),
+                                      windowBounds: CGRect(x: 0, y: 0, width: 440, height: 956))
+    XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
   }
 
   func testCandidateGeometryAcrossHostsPagesAndCompositionModes() throws {

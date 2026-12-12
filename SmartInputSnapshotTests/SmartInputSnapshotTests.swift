@@ -657,6 +657,34 @@ final class SmartInputSnapshotTests: XCTestCase {
     }
   }
 
+  func test11_CandidatePanelWithAndWithoutWindowBand() throws {
+    let package = try loadBundledIOS26T9Package()
+    for gap in [CGFloat(0), 18] {
+      let width = Self.iPhoneProMaxWidth
+      let stage = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 294))
+      let root = CSkinKeyboardRootView(frame: CGRect(x: 0, y: gap, width: width, height: 294))
+      stage.addSubview(root)
+      XCTAssertTrue(root.load(skin: package, keyboardType: "pinyin", appearance: .light, device: .phone, orientation: .portrait))
+      root.updateKeyboardWindowGeometry(inputFrame: root.frame, windowBounds: CGRect(x: 0, y: 0, width: width, height: 354))
+      root.frame.size.height = root.preferredTotalHeight
+      root.updateRuntimeContext(CSkinRuntimeContext(isPreediting: true, hasText: true))
+      let words = ["啊", "😮", "😟", "😧", "阿", "吖", "锕", "腌", "呵", "爱", "哎"]
+      let items = words.enumerated().map { CSkinCandidateItem(index: $0.offset, text: $0.element) }
+      root.updateCandidates(items, t9PinyinSyllables: ["a", "b", "c", "2"], preeditText: "a", isComposing: true)
+      root.layoutIfNeeded()
+      for expanded in [false, true] {
+        if expanded { root.candidateExpandButtonView.sendActions(for: .touchDown) }
+        XCTAssertEqual(root.isCandidateFilterPanelVisible, expanded)
+        XCTAssertEqual(root.frame.maxY, 294, accuracy: 0.5)
+        renderLiquidGlassSnapshot(
+          keyboardView: stage, keyboardHeight: 294, dark: false,
+          caption: "Window top band \(Int(gap)) pt · \(expanded ? "expanded" : "composing")",
+          fileName: "11_band_\(Int(gap))_expanded_\(expanded).png"
+        )
+      }
+    }
+  }
+
   private func findFirstSubview<T: UIView>(ofType type: T.Type, in view: UIView) -> T? {
     if let match = view as? T { return match }
     for sub in view.subviews {

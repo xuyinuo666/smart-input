@@ -16,6 +16,13 @@ final class SmartInputQuickMenuView: UIView {
   var onSelectSchema: ((RimeSchema) -> Void)?
   var onDismiss: (() -> Void)?
 
+  var geometrySummary: String? {
+    didSet {
+      geometryLabel.text = geometrySummary
+      geometryLabel.isHidden = geometrySummary == nil
+    }
+  }
+  private let geometryLabel = UILabel()
   private var mode: Mode
   private let theme: PanelTheme
   private let toolbarItems: [EnhancedToolbarAction]
@@ -144,6 +151,11 @@ final class SmartInputQuickMenuView: UIView {
 
     case .schemaSwitcher:
       titleLabel.text = "切换输入方案"
+      geometryLabel.textColor = theme.secondaryTextColor
+      geometryLabel.font = .systemFont(ofSize: 12)
+      geometryLabel.adjustsFontSizeToFitWidth = true
+      geometryLabel.isHidden = geometrySummary == nil
+      contentStack.addArrangedSubview(geometryLabel)
       buildSchemaSection()
     }
   }
