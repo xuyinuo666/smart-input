@@ -85,6 +85,38 @@ struct ClipboardSyncCryptoTests {
     #expect(incomplete.isConfigured == false)
   }
 
+  @Test("Changing clipboard server or credentials isolates the cursor and drops old replies")
+  func syncScopeChanges() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("state.json")
+    let client = ClipboardSyncClient(stateFileURL: file)
+    let device = client.deviceId()
+    var config = ClipboardSyncConfig(serverURL: "https://one.example", authToken: "first-token", secretKey: "test-key")
+    let first = client.syncState(for: config)
+    #expect(client.recordPullSuccess(id: 123, contentHash: "previous", scope: first.scope))
+    config.deviceName = "Renamed"
+    #expect(ClipboardSyncClient(stateFileURL: file).syncState(for: config).lastPulledId == 123)
+
+    config.serverURL = "https://two.example"
+    let second = client.syncState(for: config)
+    #expect(second.deviceId == device)
+    #expect(second.lastPulledId == 0)
+    #expect(second.lastPulledContentHash == nil)
+    #expect(!client.recordPullSuccess(id: 124, contentHash: "stale", scope: first.scope))
+    #expect(client.recordPullSuccess(id: 1, contentHash: "new", scope: second.scope))
+    #expect(client.syncState(for: config).lastPulledId == 1)
+
+    config.authToken = "second-token"
+    let third = client.syncState(for: config)
+    #expect(third.lastPulledId == 0)
+    config.secretKey = "replacement-key"
+    #expect(client.syncState(for: config).scope != third.scope)
+    let saved = try String(contentsOf: file, encoding: .utf8)
+    #expect(!saved.contains("second-token"))
+    #expect(!saved.contains("replacement-key"))
+  }
+
   @Test("ClipboardSyncClient persists deviceId and resets sync cursor cleanly")
   func clientStatePersistenceAndCursorReset() {
     let tempDir = FileManager.default.temporaryDirectory

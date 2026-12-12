@@ -347,7 +347,15 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
               XCTAssertFalse(strip.isHidden)
               XCTAssertEqual(strip.bounds.height, top, accuracy: 0.5)
               XCTAssertGreaterThan(strip.bounds.width, 100)
-              XCTAssertGreaterThanOrEqual(strip.convert(strip.bounds, to: root).minX, preedit.bounds.width)
+              let pickerFrame = strip.convert(strip.bounds, to: root)
+              let textFrame = preedit.convert(preedit.bounds, to: root)
+              if inline {
+                XCTAssertTrue(textFrame.isEmpty)
+                XCTAssertEqual(pickerFrame.minX, 0, accuracy: 0.5)
+              } else {
+                XCTAssertGreaterThan(textFrame.width, 0)
+                XCTAssertGreaterThanOrEqual(pickerFrame.minX, textFrame.maxX)
+              }
             }
           }
         }

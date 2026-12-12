@@ -605,7 +605,13 @@ final class SmartInputSnapshotTests: XCTestCase {
     let skinView = try XCTUnwrap(coordinator.activeSkinRootView)
     XCTAssertFalse(skinView.isHidden)
 
-    coordinator.presentQuickMenu(mode: .menu)
+    // The idle icon was retired. Swipe up on 选拼音, then tap 工具.
+    coordinator.skinKeyboard(skinView, didRequestShortcut: .switchSchema)
+    let switcher = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? SmartInputQuickMenuView }.first)
+    let tools = try XCTUnwrap(switcher.subviews.flatMap { $0.subviews }.compactMap { $0 as? UIButton }
+      .first { $0.accessibilityIdentifier == "smartinput.schema.tools" })
+    tools.sendActions(for: .touchUpInside)
+    XCTAssertNil(switcher.superview)
     XCTAssertTrue(skinView.isHidden, "CSkinKeyboardRootView must be hidden while SmartInputQuickMenuView overlay is active")
 
     let overlayMenu = try XCTUnwrap(controller.view.subviews.last(where: { $0 !== skinView && !$0.isHidden }))

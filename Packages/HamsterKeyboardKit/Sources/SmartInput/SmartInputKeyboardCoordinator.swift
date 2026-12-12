@@ -209,8 +209,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       let syncCfg = ClipboardSyncConfig(settings: settings, fallbackDeviceName: UIDevice.current.name)
       if let localPayload,
          settings.cloudClipboardAutoPush,
-         syncCfg.isConfigured,
-         !ClipboardSyncClient.shared.shouldSkipAutoPush(for: localPayload.item.text, secretKey: syncCfg.secretKey)
+         syncCfg.isConfigured
       {
         Task {
           _ = try? await ClipboardSyncClient.shared.push(
@@ -789,8 +788,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
             )
           }
           if let localText,
-             !localText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-             !ClipboardSyncClient.shared.shouldSkipAutoPush(for: localText, secretKey: syncCfg.secretKey)
+             !localText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
           {
             _ = try? await ClipboardSyncClient.shared.push(
               text: localText,

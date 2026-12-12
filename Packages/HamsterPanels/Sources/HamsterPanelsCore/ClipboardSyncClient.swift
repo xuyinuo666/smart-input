@@ -207,6 +207,7 @@ public final class ClipboardSyncClient: @unchecked Sendable {
 
   private struct PersistedState: Codable {
     var deviceId: String
+    var syncScope: String?
     var lastPulledId: Int64
     var lastPulledContentHash: String?
     var lastPushedContentHash: String?
@@ -345,15 +346,15 @@ public final class ClipboardSyncClient: @unchecked Sendable {
       return nil
     }
 
+    let state = syncState(for: config)
     let hash = ClipboardSyncCrypto.contentHash(for: text, secretKey: config.secretKey)
-    if skipIfEchoOrDuplicate, shouldSkipAutoPush(contentHash: hash) {
+    if skipIfEchoOrDuplicate, state.lastPushedContentHash == hash || state.lastPulledContentHash == hash {
       return nil
     }
 
     let payload = try ClipboardSyncCrypto.encrypt(text: text, secretKey: config.secretKey)
-    let currentDeviceId = deviceId()
     let body = PushRequestBody(
-      deviceId: currentDeviceId,
+      deviceId: state.deviceId,
       deviceName: config.deviceName,
       contentHash: hash,
       payload: payload,
@@ -372,7 +373,7 @@ public final class ClipboardSyncClient: @unchecked Sendable {
     let data = try await performRequest(request, trustSelfSignedTLS: config.trustSelfSignedTLS)
     let decoded = try? JSONDecoder().decode(PushResponse.self, from: data)
 
-    recordPushSuccess(contentHash: hash)
+    recordPushSuccess(contentHash: hash, scope: state.scope)
 
     return decoded?.id
   }
@@ -385,7 +386,7 @@ public final class ClipboardSyncClient: @unchecked Sendable {
     try validateFullConfig(config)
     let baseURL = try validatedBaseURL(from: config.serverURL)
 
-    let currentState = loadOrInitState()
+    let currentState = syncState(for: config)
 
     let latestURL = baseURL.appendingPathComponent("api/v1/clipboard/latest")
     guard var components = URLComponents(url: latestURL, resolvingAgainstBaseURL: false) else {
@@ -433,7 +434,7 @@ public final class ClipboardSyncClient: @unchecked Sendable {
     let seconds = rawTimestamp > 10_000_000_000 ? TimeInterval(rawTimestamp) / 1000.0 : TimeInterval(rawTimestamp)
     let createdAt = Date(timeIntervalSince1970: seconds)
 
-    recordPullSuccess(id: item.id, contentHash: computedHash)
+    guard recordPullSuccess(id: item.id, contentHash: computedHash, scope: currentState.scope) else { return nil }
 
     let remoteDeviceName = item.deviceName?.trimmingCharacters(in: .whitespacesAndNewlines)
     return DecryptedRemoteClipboardItem(
@@ -469,32 +470,47 @@ public final class ClipboardSyncClient: @unchecked Sendable {
 
   // MARK: - Private Helpers
 
-  private func loadOrInitState() -> PersistedState {
+  /// Keep the installation ID, but never reuse a cursor or duplicate hashes
+  /// across servers, accounts or encryption keys. Persist only the fingerprint.
+  func syncState(for config: ClipboardSyncConfig) -> (
+    deviceId: String, scope: String, lastPulledId: Int64,
+    lastPulledContentHash: String?, lastPushedContentHash: String?
+  ) {
+    let scope = ClipboardSyncCrypto.contentHash(
+      for: "clipboard-sync-v1\0" + config.serverURL + "\0" + config.authToken,
+      secretKey: config.secretKey
+    )
     lock.lock()
     defer { lock.unlock() }
     var state = loadStateLocked()
-    if state.deviceId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      state.deviceId = UUID().uuidString.lowercased()
+    if state.syncScope != scope || state.deviceId.isEmpty {
+      state = PersistedState(deviceId: state.deviceId.isEmpty ? UUID().uuidString.lowercased() : state.deviceId)
+      state.syncScope = scope
       saveStateLocked(state)
     }
-    return state
+    return (state.deviceId, scope, state.lastPulledId, state.lastPulledContentHash, state.lastPushedContentHash)
   }
 
-  private func recordPushSuccess(contentHash: String) {
+  private func recordPushSuccess(contentHash: String, scope: String) {
     lock.lock()
+    defer { lock.unlock() }
     var state = loadStateLocked()
+    guard state.syncScope == scope else { return }
     state.lastPushedContentHash = contentHash
     saveStateLocked(state)
-    lock.unlock()
   }
 
-  private func recordPullSuccess(id: Int64, contentHash: String) {
+  func recordPullSuccess(id: Int64, contentHash: String, scope: String) -> Bool {
     lock.lock()
+    defer { lock.unlock() }
     var state = loadStateLocked()
-    state.lastPulledId = max(state.lastPulledId, id)
-    state.lastPulledContentHash = contentHash
-    saveStateLocked(state)
-    lock.unlock()
+    guard state.syncScope == scope else { return false }
+    if id >= state.lastPulledId {
+      state.lastPulledId = id
+      state.lastPulledContentHash = contentHash
+      saveStateLocked(state)
+    }
+    return true
   }
 
   private func shouldSkipAutoPush(contentHash: String) -> Bool {

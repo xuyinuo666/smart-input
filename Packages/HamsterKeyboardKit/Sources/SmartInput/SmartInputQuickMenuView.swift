@@ -4,8 +4,7 @@ import HamsterPanelsUI
 import UIKit
 
 /// Lightweight keyboard-embedded menu overlay triggered by `#keyboardMenu` or `#方案切换`.
-/// Gives 1-tap access to configured enhanced toolbar tools, quick RIME schema switching,
-/// and live keyboard height nudging inside the keyboard extension.
+/// The schema switcher also exposes tools when the idle toolbar is empty.
 @MainActor
 final class SmartInputQuickMenuView: UIView {
   enum Mode {
@@ -69,6 +68,24 @@ final class SmartInputQuickMenuView: UIView {
     backButton.tintColor = theme.accentColor
     backButton.addTarget(self, action: #selector(handleDismiss), for: .touchUpInside)
     headerBar.addSubview(backButton)
+
+    if case .schemaSwitcher = mode {
+      let tools = UIButton(type: .system)
+      tools.translatesAutoresizingMaskIntoConstraints = false
+      tools.setTitle("工具", for: .normal)
+      tools.accessibilityIdentifier = "smartinput.schema.tools"
+      tools.tintColor = theme.accentColor
+      tools.addAction(UIAction { [weak self] _ in
+        self?.onSelectToolbarAction?(.menu)
+      }, for: .touchUpInside)
+      headerBar.addSubview(tools)
+      NSLayoutConstraint.activate([
+        tools.trailingAnchor.constraint(equalTo: headerBar.trailingAnchor, constant: -10),
+        tools.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
+        tools.widthAnchor.constraint(greaterThanOrEqualToConstant: 48),
+        tools.heightAnchor.constraint(equalTo: headerBar.heightAnchor),
+      ])
+    }
 
     titleLabel.translatesAutoresizingMaskIntoConstraints = false
     titleLabel.font = .systemFont(ofSize: 14, weight: .semibold)
