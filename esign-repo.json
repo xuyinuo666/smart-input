@@ -1,0 +1,96 @@
+{
+  "name": "SmartInput 软件源",
+  "identifier": "com.xuyinuo666.smart-input.repo",
+  "sourceURL": "https://raw.githubusercontent.com/xuyinuo666/smart-input/esign-repo/esign-repo.json",
+  "subtitle": "SmartInput（仓输入法 iOS 26 原生九键增强版）官方持续构建源",
+  "description": "每次提交自动编译发布未签名 IPA，支持全能签（ESign）/ AltStore 一键添加源并更新安装。",
+  "iconURL": "https://raw.githubusercontent.com/xuyinuo666/smart-input/esign-repo/AppIcon.png",
+  "apps": [
+    {
+      "name": "SmartInput",
+      "bundleIdentifier": "dev.fuxiao.app.Hamster",
+      "developerName": "SmartInput (based on Hamster)",
+      "subtitle": "iOS 26 原生九键 Liquid Glass 皮肤 · 离线联想 · 剪贴板增强",
+      "version": "3.0.33",
+      "versionDate": "2026-12-12T07:00:41Z",
+      "versionDescription": "SmartInput v3.0.33 (9fcb6ca)：fix: 候选展开收起共用固定原生控件和直接回调，适配窗口顶距并验证连续点击。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。",
+      "downloadURL": "https://github.com/xuyinuo666/smart-input/releases/download/v3.0.33/SmartInput-unsigned.ipa",
+      "localizedDescription": "SmartInput 基于开源仓输入法（Hamster）构建，默认内置 iOS 26 原生九键（iOS26-T9）Liquid Glass 透明皮肤、离线词频联想、本地剪贴板与短信验证码识别、常用语及 Emoji/颜文字面板，安装即可使用。",
+      "iconURL": "https://raw.githubusercontent.com/xuyinuo666/smart-input/esign-repo/AppIcon.png",
+      "tintColor": "#007AFF",
+      "size": 38406723,
+      "versions": [
+        {
+          "version": "3.0.33",
+          "date": "2026-12-12T07:00:41Z",
+          "localizedDescription": "SmartInput v3.0.33 (9fcb6ca)：fix: 候选展开收起共用固定原生控件和直接回调，适配窗口顶距并验证连续点击。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。",
+          "downloadURL": "https://github.com/xuyinuo666/smart-input/releases/download/v3.0.33/SmartInput-unsigned.ipa",
+          "size": 38406723
+        },
+        {
+          "version": "3.0.31",
+          "date": "2026-12-12T06:11:34Z",
+          "localizedDescription": "SmartInput v3.0.31 (04194ef)：fix: 修复快速切换应用时的键盘启动崩溃，统一九键候选栏和键盘高度，恢复工具入口并隔离剪贴板进度。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。",
+          "downloadURL": "https://github.com/xuyinuo666/smart-input/releases/download/v3.0.31/SmartInput-unsigned.ipa",
+          "size": 38400117
+        },
+        {
+          "version": "3.0.28",
+          "date": "2026-12-11T12:29:44Z",
+          "localizedDescription": "SmartInput v3.0.28 (dc53a1d)：fix(skin): touch-down 54pt candidate chevron immune to edge touchesCancelled, compact 22pt topStrip without idle hairline, and full ancestor top-inset compensation。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。",
+          "downloadURL": "https://github.com/xuyinuo666/smart-input/releases/download/v3.0.28/SmartInput-unsigned.ipa",
+          "size": 38387803
+        },
+        {
+          "version": "3.0.27",
+          "date": "2026-12-11T11:29:59Z",
+          "localizedDescription": "SmartInput v3.0.27 (874b971)：feat(skin): remove idle toolbar left/right buttons and icons while keeping candidate-bar chevron。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。",
+          "downloadURL": "https://github.com/xuyinuo666/smart-input/releases/download/v3.0.27/SmartInput-unsigned.ipa",
+          "size": 38380348
+        },
+        {
+          "version": "3.0.26",
+          "date": "2026-12-11T10:47:48Z",
+          "localizedDescription": "SmartInput v3.0.26 (3b839c8)：feat(skin): match native iOS 26 T9 top bar/buttons/dividers, lock uniform fixed height, and remove height adjuster。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。",
+          "downloadURL": "https://github.com/xuyinuo666/smart-input/releases/download/v3.0.26/SmartInput-unsigned.ipa",
+          "size": 38392938
+        },
+        {
+          "version": "3.0.25",
+          "date": "2026-12-11T10:14:13Z",
+          "localizedDescription": "SmartInput v3.0.25 (8d211a5)：fix(skin): shorten iOS26-T9 fixed top strip to 22pt and remove idle hairline divider。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。",
+          "downloadURL": "https://github.com/xuyinuo666/smart-input/releases/download/v3.0.25/SmartInput-unsigned.ipa",
+          "size": 38407298
+        },
+        {
+          "version": "3.0.24",
+          "date": "2026-12-11T09:07:51Z",
+          "localizedDescription": "SmartInput v3.0.24 (85abf72)：fix(prediction): skip pure-CJK keys in mixed-script lookup so 4-char matchedContext stays intact。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。",
+          "downloadURL": "https://github.com/xuyinuo666/smart-input/releases/download/v3.0.24/SmartInput-unsigned.ipa",
+          "size": 38408316
+        },
+        {
+          "version": "3.0.21",
+          "date": "2026-12-11T07:10:47Z",
+          "localizedDescription": "SmartInput v3.0.21 (3e3b7a5)：fix(smart-input): fix Send gray-out on delete-all, replace toolbar UIButton with direct-touch CSkinToolbarTapButton, and add iOS Simulator UIKit tests。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。",
+          "downloadURL": "https://github.com/xuyinuo666/smart-input/releases/download/v3.0.21/SmartInput-unsigned.ipa",
+          "size": 38062275
+        },
+        {
+          "version": "3.0.20",
+          "date": "2026-12-11T06:41:55Z",
+          "localizedDescription": "SmartInput v3.0.20 (d88eaf7)：fix(smart-input): sync Send/Enter enabled state immediately on commit and check proxy context。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。",
+          "downloadURL": "https://github.com/xuyinuo666/smart-input/releases/download/v3.0.20/SmartInput-unsigned.ipa",
+          "size": 38037174
+        },
+        {
+          "version": "3.0.19",
+          "date": "2026-12-11T06:25:05Z",
+          "localizedDescription": "SmartInput v3.0.19 (51f98d6)：feat(smart-input): add adjustable T9 top-strip height control (-32pt to +30pt)。内置默认 iOS26-T9 原生九键 Liquid Glass 皮肤，修复灰条与九宫格符号。",
+          "downloadURL": "https://github.com/xuyinuo666/smart-input/releases/download/v3.0.19/SmartInput-unsigned.ipa",
+          "size": 38035271
+        }
+      ]
+    }
+  ]
+}
