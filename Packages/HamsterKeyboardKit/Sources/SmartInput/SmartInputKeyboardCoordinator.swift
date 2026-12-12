@@ -191,6 +191,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     }
     nextWordPredictor?.wholeWordPromotionThreshold = settings.wholeWordPromotionThreshold
     if !settings.enableNextWordPrediction {
+      directTypedBuffer = ""
       clearPredictions()
     }
   }
@@ -199,6 +200,8 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   public func handleViewWillAppear() {
     cancelDeferredRuntimeSyncs()
     returnKeyHasTextTracker.reset()
+    lastAppliedInlineMarkedText = ""
+    clearPredictions()
     directTypedBuffer = ""
     reloadSettings()
     let localPayload = settings.enableClipboardMonitor ? clipboardMonitor.checkClipboardOnAppear() : nil
@@ -308,7 +311,6 @@ public final class SmartInputKeyboardCoordinator: NSObject {
 
     currentCSkinKeyboardType = root.activeKeyboardType
     syncKeyboardContextType(forCSkinPage: root.activeKeyboardType)
-    syncSystemTopInsetCompensation()
     updateCSkinHeightConstraint(preferredHeight: root.preferredTotalHeight, in: hostView)
     syncRuntimeContext()
 
@@ -321,40 +323,6 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   /// Ensures legacy Hamster mode also stays at fixed standard height (height adjustment removed).
   public func applyOriginalKeyboardHeightOffsetIfNeeded(in hostView: UIView) {
     teardownOriginalHeightConstraint()
-  }
-
-  /// Detects any system-injected top Liquid Glass chrome inset exposed to the keyboard extension
-  /// (`safeAreaInsets.top` or any keyboard-sized ancestor container top offset) and compensates
-  /// `topStrip` so total visible keyboard height stays as uniform as possible across all host apps.
-  public func syncSystemTopInsetCompensation() {
-    guard let hostView = controller?.view, let skinView = skinRootView else { return }
-    let screenH = hostView.window?.screen.bounds.height ?? UIScreen.main.bounds.height
-    let maxKeyboardHostH = max(560, screenH - 120)
-
-    let safeTop = hostView.safeAreaInsets.top
-    let inputSafeTop = controller?.inputView?.safeAreaInsets.top ?? 0
-    let windowSafeTop: CGFloat = {
-      guard let win = hostView.window, win.bounds.height > 0, win.bounds.height < maxKeyboardHostH else { return 0 }
-      return win.safeAreaInsets.top
-    }()
-
-    // Walk all non-fullscreen ancestors to detect host-injected top origin shifts (never full-screen status bar).
-    var ancestorTopOffset: CGFloat = 0
-    var cursor = hostView.superview
-    while let ancestor = cursor {
-      if ancestor.bounds.height > 0 && ancestor.bounds.height < maxKeyboardHostH {
-        let originY = hostView.convert(CGPoint.zero, to: ancestor).y
-        if originY > 0.5 && originY <= 48 {
-          ancestorTopOffset = max(ancestorTopOffset, originY)
-        }
-      }
-      cursor = ancestor.superview
-    }
-
-    let rawTop = max(safeTop, inputSafeTop, windowSafeTop, ancestorTopOffset)
-    let compensation: CGFloat = (rawTop > 0.5 && rawTop <= 48) ? min(rawTop, 22) : 0
-    skinView.systemTopInsetCompensation = compensation
-    updateCSkinHeightConstraint(preferredHeight: skinView.preferredTotalHeight, in: hostView)
   }
 
   /// Removes previous keyboard subviews while keeping `pasteBannerView` intact across rebuilds.
@@ -559,14 +527,17 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   }
 
   private func appendDirectTypedText(_ text: String) {
+    guard settings.enableNextWordPrediction, !isSensitiveTextField() else {
+      directTypedBuffer = ""
+      clearPredictions()
+      return
+    }
     guard !text.isEmpty, text.unicodeScalars.allSatisfy(NextWordPredictor.isHabitTokenScalar) else {
       flushDirectTypedBuffer()
       clearPredictions()
       return
     }
-    for scalar in text.unicodeScalars where directTypedBuffer.unicodeScalars.count < 32 {
-      directTypedBuffer.unicodeScalars.append(scalar)
-    }
+    directTypedBuffer = String((directTypedBuffer + text).suffix(32))
     if directTypedBuffer.count >= 2 {
       refreshPredictions(forContext: directTypedBuffer)
     } else {
@@ -594,6 +565,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
     }
     guard let predictor = loadPredictorIfNeeded() else { return }
     let hits = predictor.predict(afterContext: contextText, limit: settings.predictionMaxCandidates)
+    if !hits.isEmpty { pasteBannerView?.dismiss(animated: false) }
     currentPredictions = hits
     isShowingPredictions = !hits.isEmpty
 
@@ -659,7 +631,8 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   // MARK: - Item 2 & 6: Floating Paste Banner & Embedded Panels
 
   private func presentPasteBanner(_ payload: PasteBannerPayload) {
-    guard settings.enablePasteBanner, let hostView = controller?.view else { return }
+    guard settings.enablePasteBanner, let controller, controller.rimeContext.userInputKey.isEmpty,
+          !isShowingPredictions, let hostView = controller.view else { return }
     let banner: PasteBannerView
     if let existing = pasteBannerView, existing.superview === hostView {
       banner = existing
@@ -1039,6 +1012,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
       return
     }
 
+    pasteBannerView?.dismiss(animated: false)
     let rawPreedit: String
     if controller.keyboardContext.keyboardType.isChineseNineGrid {
       let t9Text = rime.t9UserInputKey
@@ -1176,7 +1150,7 @@ public final class SmartInputKeyboardCoordinator: NSObject {
   private func applySettingsToSkinView(_ root: CSkinKeyboardRootView) {
     // Fixed native iOS 26 height across all host apps (manual height adjustment removed).
     root.heightConfig = .default
-    let inlineMode = controller?.keyboardContext.hamsterConfiguration?.keyboard?.enableEmbeddedInputMode ?? true
+    let inlineMode = controller?.keyboardContext.enableEmbeddedInputMode ?? true
     root.inlineInputMode = inlineMode
     root.hideFirstCandidate = settings.hideFirstCandidateInBar && inlineMode && settings.inlinePreeditShowFirstCandidate
     let toolbarConfig = controller?.keyboardContext.hamsterConfiguration?.toolbar
@@ -1668,7 +1642,7 @@ extension SmartInputKeyboardCoordinator: CSkinKeyboardDelegate {
     _ rootView: CSkinKeyboardRootView,
     didChangePreferredHeight height: CGFloat
   ) {
-    guard let hostView = controller?.view else { return }
+    guard rootView === skinRootView, let hostView = controller?.view else { return }
     updateCSkinHeightConstraint(preferredHeight: height, in: hostView)
   }
 

@@ -83,7 +83,23 @@ public final class CSkinPreeditView: UIView {
 
   public override func layoutSubviews() {
     super.layoutSubviews()
-    label.frame = bounds.inset(by: insets)
+    // The native landscape top row is only 18pt high.
+    let height = max(0, bounds.height)
+    let font: UIFont = label.font
+    let scale = min(1, height / max(1, font.lineHeight))
+    label.transform = .identity
+    let rect = bounds.inset(by: insets)
+    guard height > 0 else {
+      label.frame = .zero
+      return
+    }
+    if rect.height >= font.lineHeight {
+      label.frame = rect
+      return
+    }
+    label.bounds = CGRect(x: 0, y: 0, width: max(0, rect.width) / scale, height: font.lineHeight)
+    label.center = CGPoint(x: rect.midX, y: bounds.midY)
+    label.transform = CGAffineTransform(scaleX: scale, y: scale)
   }
 }
 
@@ -159,6 +175,7 @@ public final class CSkinCandidateBarView: UIView, UICollectionViewDataSource, UI
     collectionView.showsHorizontalScrollIndicator = false
     collectionView.showsVerticalScrollIndicator = false
     collectionView.alwaysBounceHorizontal = true
+    collectionView.contentInsetAdjustmentBehavior = .never
     collectionView.dataSource = self
     collectionView.delegate = self
     collectionView.register(CSkinCandidateCell.self, forCellWithReuseIdentifier: CSkinCandidateCell.reuseId)
@@ -498,6 +515,7 @@ public final class CSkinT9PinyinStripView: UIView, UICollectionViewDataSource, U
     collectionView.isOpaque = false
     collectionView.showsHorizontalScrollIndicator = false
     collectionView.showsVerticalScrollIndicator = false
+    collectionView.contentInsetAdjustmentBehavior = .never
     collectionView.dataSource = self
     collectionView.delegate = self
     collectionView.register(CSkinT9SyllableCell.self, forCellWithReuseIdentifier: CSkinT9SyllableCell.reuseId)

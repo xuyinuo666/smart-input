@@ -68,6 +68,7 @@ jobs:
                       fallback.append(d["udid"])
           print((preferred + fallback)[0])
           ')
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
           echo "Running HamsterSkinEngine UIKit tests on iOS Simulator UDID=$SIM_UDID"
           (cd Packages/HamsterSkinEngine && \
             SCHEME=$(xcodebuild -list -json | python3 -c 'import json,sys; s=json.load(sys.stdin).get("workspace",{}).get("schemes",[]); print("HamsterSkinEngine-Package" if "HamsterSkinEngine-Package" in s else (s[0] if s else "HamsterSkinEngine"))') && \
@@ -93,6 +94,28 @@ jobs:
           test -f Resources/SharedSupport/SharedSupport.zip
           test -f Resources/SharedSupport/wanxiang-mini.zip
 
+      - name: Run keyboard integration and snapshot tests
+        run: |
+          set -euo pipefail
+          mkdir -p build/test-screenshots
+          TEST_RUNNER_SMARTINPUT_SCREENSHOT_DIR="$PWD/build/test-screenshots" \
+          xcodebuild test \
+            -project Hamster.xcodeproj -scheme Hamster -configuration Debug \
+            -destination "id=$SIM_UDID" -derivedDataPath build/SimDerivedData \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            -only-testing:SmartInputSnapshotTests \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM=""
+
+      - name: Upload keyboard screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartInput-test-screenshots
+          path: build/test-screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Build Hamster iOS App & HamsterKeyboard Extension
         run: |
           set -euo pipefail
@@ -104,6 +127,8 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
             -clonedSourcePackagesDirPath build/SourcePackages \
+            MARKETING_VERSION="3.0.${GITHUB_RUN_NUMBER}" \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -115,6 +140,10 @@ jobs:
           APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Hamster.app"
           test -d "$APP_PATH"
           test -d "$APP_PATH/PlugIns/HamsterKeyboard.appex"
+          for bundle in "$APP_PATH" "$APP_PATH/PlugIns/HamsterKeyboard.appex"; do
+            test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Info.plist")" = "3.0.${GITHUB_RUN_NUMBER}"
+            test "$(plutil -extract CFBundleVersion raw "$bundle/Info.plist")" = "${GITHUB_RUN_NUMBER}"
+          done
 
           rm -rf build/ipa build/SmartInput-unsigned.ipa
           mkdir -p build/ipa/Payload
@@ -195,6 +224,7 @@ jobs:
               "${IPA_PATH}#SmartInput-unsigned.ipa" \
               "${ICON_SRC}#AppIcon.png" \
               --repo "${GITHUB_REPOSITORY}" \
+              --target "$GITHUB_SHA" \
               --title "SmartInput ${TAG}" \
               --notes "$RELEASE_NOTES" \
               --latest

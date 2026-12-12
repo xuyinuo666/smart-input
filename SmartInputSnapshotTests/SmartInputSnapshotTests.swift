@@ -622,6 +622,35 @@ final class SmartInputSnapshotTests: XCTestCase {
     XCTAssertFalse(skinView.isHidden, "CSkinKeyboardRootView must be restored after dismissing overlay")
   }
 
+  func test10_HostInsetsDoNotShrinkKeyboardOrHideSyllables() throws {
+    let controller = KeyboardInputViewController()
+    let host = try XCTUnwrap(controller.view)
+    let outer = UIView(frame: CGRect(x: 0, y: 120, width: 390, height: 360))
+    hostWindow.rootViewController?.view.addSubview(outer)
+    outer.addSubview(host)
+    host.frame = CGRect(x: 0, y: 0, width: 390, height: 294)
+    let coordinator = controller.smartInputCoordinator
+    XCTAssertTrue(coordinator.setupKeyboardIfCSkinEnabled(in: host))
+    let root = try XCTUnwrap(coordinator.activeSkinRootView)
+    root.updateCandidates(Self.sampleZCandidates(), t9PinyinSyllables: ["w", "x", "y", "z"],
+                          preeditText: "z", isComposing: true)
+    for offset in [CGFloat(0), 12, 22, 48, 0] {
+      host.frame.origin.y = offset
+      controller.additionalSafeAreaInsets.top = offset
+      host.setNeedsLayout()
+      host.layoutIfNeeded()
+      controller.viewDidLayoutSubviews()
+      root.layoutIfNeeded()
+      XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
+      let strip = try XCTUnwrap(root.activeT9PinyinStripView)
+      XCTAssertFalse(strip.isHidden)
+      XCTAssertEqual(strip.bounds.height, 22, accuracy: 0.5)
+      let bar = try XCTUnwrap(root.activeCandidateBarView)
+      XCTAssertEqual(bar.convert(bar.bounds, to: host).minY, 22, accuracy: 0.5)
+      XCTAssertEqual(bar.bounds.height, 52, accuracy: 0.5)
+    }
+  }
+
   private func findFirstSubview<T: UIView>(ofType type: T.Type, in view: UIView) -> T? {
     if let match = view as? T { return match }
     for sub in view.subviews {

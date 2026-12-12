@@ -256,8 +256,8 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
 
   /// Verifies compact fixed keyboard height (74pt toolbar = 22pt topStrip + 52pt candidate row, + 220pt keys = 294pt),
   /// zero idle hairline divider, syllable-only T9 divider, NO idle left/right icons, retained `| ⌄` touch-down chevron,
-  /// and full system top-inset compensation up to 22pt across host apps (WeChat vs Telegram).
-  func testNativeFixedHeightAlwaysVisibleDividerAndUniformCrossAppCompensation() throws {
+  /// and a stable layout independent of outer host geometry.
+  func testNativeFixedHeightAndSyllableDivider() throws {
     let root = try makeMountedKeyboard(keyboardType: "pinyin", topStripOffset: 0, width: 440)
     root.setCustomToolbarButtons(left: nil, right: nil, onTapLeft: nil, onTapRight: nil)
     root.setNeedsLayout()
@@ -301,12 +301,57 @@ final class CSkinToolbarAndEnterUIKitTests: XCTestCase {
     XCTAssertEqual(root.preferredTotalHeight, 294, accuracy: 0.5)
     XCTAssertTrue(t9Strip.isDividerBackgroundVisible)
 
-    // System top-inset compensation up to 22pt keeps total visible height (systemInset + preferredTotalHeight) == 294pt
-    for simulatedInset in [CGFloat(12), CGFloat(18), CGFloat(22)] {
-      root.systemTopInsetCompensation = simulatedInset
-      root.setNeedsLayout()
-      root.layoutIfNeeded()
-      XCTAssertEqual(root.preferredTotalHeight + simulatedInset, 294, accuracy: 0.5)
+    let chevron = root.candidateExpandButtonView
+    let keyPoint = CGPoint(x: root.bounds.maxX - 20, y: 78)
+    XCTAssertFalse(root.hitTest(keyPoint, with: nil) === chevron, "Chevron must not steal first-row touches")
+  }
+
+  func testCandidateGeometryAcrossHostsPagesAndCompositionModes() throws {
+    let root = try makeMountedKeyboard()
+    let outer = UIView(frame: CGRect(x: 0, y: 0, width: 440, height: 390))
+    outer.addSubview(root)
+    let word = CSkinCandidateItem(index: 0, text: "你好", isPrediction: false)
+    let prediction = CSkinCandidateItem(index: 0, text: "好的", isPrediction: true)
+    for landscape in [false, true] {
+      root.setOrientation(landscape ? .landscape : .portrait)
+      let total: CGFloat = landscape ? 218 : 294
+      let top: CGFloat = landscape ? 18 : 22
+      let row: CGFloat = landscape ? 38 : 52
+      for page in ["alphabetic", "abcNumeric", "abcSymbolic", "cnSymbolic", "symbolic", "kaomoji", "numeric", "pinyin"] {
+        root.switchKeyboardType(page)
+        XCTAssertEqual(root.activeKeyboardType, page)
+        for inline in [true, false] {
+          root.inlineInputMode = inline
+          root.preeditFontSizeOverride = 28
+          for offset in [CGFloat(0), 12, 22, 48] {
+            root.frame = CGRect(x: 0, y: offset, width: landscape ? 844 : 390, height: total)
+            let composing = offset != 12
+            root.updateCandidates(
+              [composing ? word : prediction], t9PinyinSyllables: composing ? ["ni", "mi"] : [],
+              preeditText: composing ? "ni" : "", isComposing: composing
+            )
+            root.setNeedsLayout()
+            root.layoutIfNeeded()
+            XCTAssertEqual(root.preferredTotalHeight, total, accuracy: 0.5, page)
+            let bar = try XCTUnwrap(root.activeCandidateBarView)
+            XCTAssertFalse(bar.superview?.isHidden ?? true)
+            let frame = bar.convert(bar.bounds, to: root)
+            XCTAssertEqual(frame.minY, top, accuracy: 0.5, page)
+            XCTAssertEqual(frame.height, row, accuracy: 0.5, page)
+            let list = try XCTUnwrap(bar.subviews.compactMap { $0 as? UICollectionView }.first)
+            XCTAssertEqual(list.contentInsetAdjustmentBehavior, .never)
+            let preedit = root.preeditBarView
+            XCTAssertEqual(preedit.bounds.height, !inline && composing ? top : 0, accuracy: 0.5, page)
+            if page == "pinyin" && composing {
+              let strip = try XCTUnwrap(root.activeT9PinyinStripView)
+              XCTAssertFalse(strip.isHidden)
+              XCTAssertEqual(strip.bounds.height, top, accuracy: 0.5)
+              XCTAssertGreaterThan(strip.bounds.width, 100)
+              XCTAssertGreaterThanOrEqual(strip.convert(strip.bounds, to: root).minX, preedit.bounds.width)
+            }
+          }
+        }
+      }
     }
   }
 }

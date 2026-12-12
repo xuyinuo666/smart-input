@@ -155,6 +155,7 @@ public final class CSkinToolbarTapButton: UIView {
 
   public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
     guard !isHidden, alpha > 0.01, bounds.width > 0, bounds.height > 0 else { return false }
+    if firesOnTouchDown { return bounds.contains(point) }
     return bounds.insetBy(dx: -16, dy: -16).contains(point)
   }
 
@@ -240,29 +241,10 @@ public final class CSkinKeyboardRootView: UIView {
     }
   }
 
-  /// Automatic compensation (in pt) subtracted from `topStripRowStyle` when iOS 26 exposes
-  /// a non-zero system top chrome inset to the keyboard extension, keeping total visual height
-  /// uniform across host apps while preserving at least 18pt for T9 pinyin syllables.
-  public var systemTopInsetCompensation: CGFloat = 0 {
-    didSet {
-      let clamped = min(max(0, systemTopInsetCompensation), 22)
-      if clamped != systemTopInsetCompensation {
-        systemTopInsetCompensation = clamped
-      }
-      if abs(oldValue - clamped) > 0.25 {
-        setNeedsLayout()
-        notifyPreferredHeightIfChanged()
-      }
-    }
-  }
-
-  private var effectiveHeightConfig: KeyboardHeightConfig {
-    guard systemTopInsetCompensation > 0.25 else {
-      return heightConfig
-    }
-    var adjusted = heightConfig
-    adjusted.topStripOffset = heightConfig.topStripOffset - Double(systemTopInsetCompensation)
-    return adjusted
+  // The root is pinned to the input view edges. Ancestor origins and safe areas
+  // describe the host, not padding applied to our manually positioned rows.
+  private var usesNativeTopRow: Bool {
+    skinPackage?.metadata.folderName == "iOS原生九键" && activeLayout?.containerSizes["topStripRowStyle"] != nil
   }
 
   public var inlineInputMode: Bool = true {
@@ -434,7 +416,7 @@ public final class CSkinKeyboardRootView: UIView {
     backgroundColor = .clear
     clipsToBounds = false
 
-    for container in [preeditContainer, toolbarContainer, horizontalCandidatesContainer, keyboardContainer] {
+    for container in [toolbarContainer, horizontalCandidatesContainer, preeditContainer, keyboardContainer] {
       container.isOpaque = false
       container.backgroundColor = .clear
       addSubview(container)
@@ -561,6 +543,7 @@ public final class CSkinKeyboardRootView: UIView {
     isComposing: Bool
   ) {
     currentCandidates = candidates
+    if !inlineInputMode && usesNativeTopRow { setNeedsLayout() }
     currentT9PinyinSyllables = t9PinyinSyllables
     preeditDisplayText = preeditText
 
@@ -692,7 +675,7 @@ public final class CSkinKeyboardRootView: UIView {
         if let strip = CSkinLayoutCalculator.topStripAdjustment(
           layout: layout,
           baseToolbarHeight: baseToolbarH,
-          heightConfig: effectiveHeightConfig
+          heightConfig: heightConfig
         ) {
           return CGFloat(strip.effectiveTopStripHeight)
         }
@@ -764,7 +747,7 @@ public final class CSkinKeyboardRootView: UIView {
         if let strip = CSkinLayoutCalculator.topStripAdjustment(
           layout: layout,
           baseToolbarHeight: baseToolbarH,
-          heightConfig: effectiveHeightConfig
+          heightConfig: heightConfig
         ) {
           return CGFloat(strip.effectiveTopStripHeight)
         }
@@ -835,9 +818,9 @@ public final class CSkinKeyboardRootView: UIView {
       let pt = convert(point, to: expandChevronTapButton)
       let expanded = CGRect(
         x: -leftPad,
-        y: -12,
+        y: 0,
         width: expandChevronTapButton.bounds.width + leftPad + 20,
-        height: expandChevronTapButton.bounds.height + 24
+        height: expandChevronTapButton.bounds.height
       )
       if expanded.contains(pt) {
         return expandChevronTapButton
@@ -865,9 +848,9 @@ public final class CSkinKeyboardRootView: UIView {
       layout: layout,
       width: width,
       screenHeight: screenHeight,
-      inlineInputMode: inlineInputMode,
+      inlineInputMode: inlineInputMode || usesNativeTopRow,
       orientation: orientation,
-      heightConfig: effectiveHeightConfig
+      heightConfig: heightConfig
     )
     if !inlineInputMode, frames.preeditFrame.height > 0 {
       let minRequiredPreeditH = ceil(Double(preeditView.currentFontPointSize) + 10.0)
@@ -908,10 +891,6 @@ public final class CSkinKeyboardRootView: UIView {
     preferredTotalHeight = CGFloat(frames.totalHeight)
     notifyPreferredHeightIfChanged()
 
-    preeditContainer.frame = frames.preeditFrame.cgRect
-    preeditContainer.isHidden = frames.preeditFrame.isEmpty
-    preeditView.frame = preeditContainer.bounds
-
     toolbarContainer.frame = frames.toolbarFrame.cgRect
     horizontalCandidatesContainer.frame = frames.toolbarFrame.cgRect
     keyboardContainer.frame = frames.keyboardFrame.cgRect
@@ -921,11 +900,10 @@ public final class CSkinKeyboardRootView: UIView {
 
     let baseToolbarH = layout.toolbarStyle != nil ? max(0, layout.toolbarHeight.resolve(screenHeight: screenH)) : 0
     let toolbarOverrides: [String: Double]
-    if let strip = CSkinLayoutCalculator.topStripAdjustment(
-      layout: layout,
-      baseToolbarHeight: baseToolbarH,
-      heightConfig: effectiveHeightConfig
-    ), abs(strip.delta) > 0.001 {
+    let adjustment = CSkinLayoutCalculator.topStripAdjustment(
+      layout: layout, baseToolbarHeight: baseToolbarH, heightConfig: heightConfig
+    )
+    if let strip = adjustment, abs(strip.delta) > 0.001 {
       toolbarOverrides = [
         "topStripRowStyle": strip.effectiveTopStripHeight,
         "candidateRowStyle": strip.candidateRowHeight,
@@ -939,6 +917,20 @@ public final class CSkinKeyboardRootView: UIView {
         stripView.isHidden = false
       }
     }
+
+    // Non-inline input uses the same row as the syllable picker. Keep a
+    // scrollable picker beside the preedit instead of inserting a second row.
+    var preeditFrame = frames.preeditFrame.cgRect
+    if usesNativeTopRow, !inlineInputMode, !preeditDisplayText.isEmpty,
+       let strip = adjustment {
+      let hasSyllables = !currentT9PinyinSyllables.isEmpty && !t9PinyinStripViews.isEmpty
+      let available = max(0, bounds.width - 54)
+      let width = hasSyllables ? floor(available * 0.4) : available
+      preeditFrame = CGRect(x: 0, y: 0, width: width, height: CGFloat(strip.effectiveTopStripHeight))
+    }
+    preeditContainer.frame = preeditFrame
+    preeditContainer.isHidden = preeditFrame.isEmpty
+    preeditView.frame = preeditContainer.bounds
 
     layoutRegion(
       container: preeditContainer,
@@ -963,6 +955,11 @@ public final class CSkinKeyboardRootView: UIView {
       scale: scale,
       containerHeightOverrides: toolbarOverrides
     )
+    if usesNativeTopRow, !preeditFrame.isEmpty {
+      for strip in t9PinyinStripViews {
+        strip.frame = strip.frame.divided(atDistance: preeditFrame.width, from: .minXEdge).remainder
+      }
+    }
     layoutRegion(
       container: keyboardContainer,
       regionStyle: layout.keyboardStyle,
@@ -997,7 +994,7 @@ public final class CSkinKeyboardRootView: UIView {
     hintOverlayView.dismiss()
 
     guard let skin = skinPackage else { return false }
-    guard let loaded = try? skin.loadKeyboardLayout(
+    guard var loaded = try? skin.loadKeyboardLayout(
       keyboardType: activeKeyboardType,
       device: deviceIdiom,
       orientation: orientation,
@@ -1006,6 +1003,22 @@ public final class CSkinKeyboardRootView: UIView {
       return false
     }
 
+    // Use the bundled pinyin page as the geometry source for single-row
+    // pages too. This also follows iPad floating vs full-width mappings.
+    if skin.metadata.folderName == "iOS原生九键",
+       loaded.containerSizes["topStripRowStyle"] == nil,
+       let reference = try? skin.loadKeyboardLayout(
+         keyboardType: "pinyin", device: deviceIdiom, orientation: orientation, appearance: appearance
+       ), let top = reference.containerSizes["topStripRowStyle"],
+       let row = reference.containerSizes["candidateRowStyle"] {
+      loaded.toolbarHeight = reference.toolbarHeight
+      loaded.containerSizes["topStripRowStyle"] = top
+      loaded.containerSizes["candidateRowStyle"] = row
+      loaded.buttons["expandFilterBtn"]?.size = reference.buttons["expandFilterBtn"]?.size
+      let spacer = CSkinLayoutNode.hStack(style: "topStripRowStyle", subviews: [])
+      loaded.toolbarLayout.insert(spacer, at: 0)
+      loaded.horizontalCandidatesLayout.insert(spacer, at: 0)
+    }
     activeLayout = loaded
     rebuildAllRegionViews(for: loaded)
     setNeedsLayout()

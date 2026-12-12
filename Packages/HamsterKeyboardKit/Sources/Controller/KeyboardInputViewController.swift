@@ -85,7 +85,6 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     view.superview?.gestureRecognizers?.forEach {
       $0.delaysTouchesBegan = false
     }
-    smartInputCoordinator.syncSystemTopInsetCompensation()
 //    viewWillHandleDictationResult()
   }
 
@@ -93,12 +92,6 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     super.viewDidLayoutSubviews()
     // Logger.statistics.debug("KeyboardInputViewController: viewDidLayoutSubviews()")
     keyboardContext.syncAfterLayout(with: self)
-    smartInputCoordinator.syncSystemTopInsetCompensation()
-  }
-
-  override open func viewSafeAreaInsetsDidChange() {
-    super.viewSafeAreaInsetsDidChange()
-    smartInputCoordinator.syncSystemTopInsetCompensation()
   }
 
   override open func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -930,8 +923,10 @@ private extension KeyboardInputViewController {
         var commitText = self.rimeContext.commitText
         self.rimeContext.resetCommitText()
 
-        // 写入上屏文字
-        if !commitText.isEmpty {
+        // Capture this before scheduling either block. An empty preedit after
+        // a commit must not undo the optimistic Send state while XPC catches up.
+        let didCommit = !commitText.isEmpty
+        if didCommit {
           // 九宫格编码转换
           if keyboardContext.keyboardType.isChineseNineGrid {
             commitText = commitText.replaceT9pinyin
@@ -967,6 +962,7 @@ private extension KeyboardInputViewController {
             rawPreedit: rawPreedit,
             candidates: self.rimeContext.suggestions
           )
+          if didCommit && markedText.isEmpty { return }
           self.textDocumentProxy.setMarkedText(markedText, selectedRange: NSMakeRange(markedText.utf16.count, 0))
           self.smartInputCoordinator.handleMarkedTextUpdated(isEmpty: markedText.isEmpty)
         }
